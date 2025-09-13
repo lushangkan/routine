@@ -1,0 +1,14 @@
+{
+	"image": "mcr.microsoft.com/devcontainers/universal:2",
+	"features": {
+		"ghcr.io/devcontainers-extra/features/tailscale:1": {},
+		"ghcr.io/devcontainer-community/devcontainer-features/bun.sh:1": {}
+	},
+
+	"postCreateCommand": "npm install -g @anthropic-ai/claude-code",
+
+  	"remoteEnv": {
+  	  "ANTHROPIC_AUTH_TOKEN": "${{ secrets.ANTHROPIC_AUTH_TOKEN }}",
+  	  "ANTHROPIC_BASE_URL": "https://anyrouter.top"
+  	}
+}
