@@ -1,4 +1,9 @@
-export type Importance = 0 | 1 | 2 | 3
+export enum Importance {
+  Low = 0,
+  Normal = 1,
+  Medium = 2,
+  High = 3
+}
 
 export interface Subtask {
   id: string // nanoid()
@@ -12,7 +17,7 @@ export interface CalendarEvent {
   description?: string
   start: string // ISO，如 "2025-09-15T07:30:00Z"（统一存 UTC）
   end: string // ISO
-  importance: Importance // 0~3，默认 1
+  importance: Importance
   isDone: boolean // ✅ 是否完成（列表可勾选）
   subtasks?: Subtask[] // 逗号分隔输入后保存为数组（V1 仅显示/勾选）
   createdAt: string // ISO
