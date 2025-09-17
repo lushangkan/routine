@@ -16,3 +16,12 @@ app.use(pinia)
 app.use(router)
 
 app.mount('#app')
+
+// PWA: register service worker (auto-updates enabled via VitePWA)
+if ('serviceWorker' in navigator) {
+	import('virtual:pwa-register').then(({ registerSW }) => {
+		registerSW({ immediate: true })
+	}).catch(() => {
+		// ignore if virtual module isn't available during tests
+	})
+}
