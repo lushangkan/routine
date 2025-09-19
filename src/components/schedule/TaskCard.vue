@@ -18,6 +18,10 @@ const props = withDefaults(
   }
 )
 
+const emit = defineEmits<{
+  (e: 'update:isDone', value: boolean): void
+}>()
+
 // 重要性色条：Low=灰、Normal=无、Medium=黄、High=红
 const importanceColorClass = computed(() => {
   switch (props.importance) {
@@ -33,6 +37,11 @@ const importanceColorClass = computed(() => {
 })
 
 const showImportanceBar = computed(() => props.importance !== Importance.Normal)
+
+const isDoneProxy = computed({
+  get: () => props.isDone ?? false,
+  set: (val: boolean) => emit('update:isDone', val),
+})
 </script>
 
 <template>
@@ -59,7 +68,7 @@ const showImportanceBar = computed(() => props.importance !== Importance.Normal)
     </div>
 
     <!-- Done checkbox (Reka UI) -->
-    <DoneCheckbox :checked="props.isDone" />
+    <DoneCheckbox v-model:checked="isDoneProxy" />
   </article>
 </template>
 
