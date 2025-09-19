@@ -1,18 +1,16 @@
 @import "tailwindcss";
 
-/* Global tweaks for mobile app feel and to prevent dragging */
-@layer base {
-  html, body, #app {
-    height: 100%;
-    overscroll-behavior: none; /* prevent pull-to-refresh/scroll chaining */
-    overflow: hidden;          /* page itself not scrollable */
-    -webkit-overflow-scrolling: auto;
-    touch-action: manipulation; /* avoid double-tap zoom while keeping taps */
-  }
+/* Register the variable MiSans font and set it as the default site font */
+@font-face {
+  font-family: 'MiSans';
+  src: url('../fonts/misans_vf.woff2') format('woff2');
+  font-weight: 100 900; /* variable weight range */
+  font-style: normal;
+  font-display: swap;
+}
 
-  /* Disable drag/select globally; enable selectively inside components if needed */
-  * {
-    -webkit-user-drag: none;
-    user-select: none;
-  }
+
+
+@theme {
+    --font-sans: MiSans, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
