@@ -19,8 +19,10 @@ app.use(router)
 app.mount('#app')
 
 // Expose seed function for console usage
-;(window as any).seedDemoEvents = seedDemoEvents
-;(window as any).clearTodayEvents = clearTodayEvents
+if (import.meta.env.DEV) {
+  ;(window as any).seedDemoEvents = seedDemoEvents
+  ;(window as any).clearTodayEvents = clearTodayEvents
+}
 
 // PWA: register service worker (auto-updates enabled via VitePWA)
 if ('serviceWorker' in navigator) {
