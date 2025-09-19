@@ -7,13 +7,11 @@ const props = withDefaults(
   defineProps<{
     title: string
     timeLabel: string
-    energyCostLabel?: string // e.g. "消耗10%"
     importance?: Importance
     isDone?: boolean
     isCurrent?: boolean
   }>(),
   {
-    energyCostLabel: '消耗10%',
     importance: Importance.Normal,
     isDone: false,
     isCurrent: false,
@@ -57,7 +55,6 @@ const showImportanceBar = computed(() => props.importance !== Importance.Normal)
       <!-- 次要信息：降低对比度至 80% 更接近设计 -->
       <div class="flex items-center gap-3 py-2 text-[12px] leading-[1.326] text-black/80">
         <span>{{ props.timeLabel }}</span>
-        <span>{{ props.energyCostLabel }}</span>
       </div>
     </div>
 

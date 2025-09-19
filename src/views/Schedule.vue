@@ -1,4 +1,5 @@
 <script setup lang="ts">
+defineOptions({ name: 'ScheduleView' })
 import { computed } from 'vue'
 import ScheduleHeader from '../components/schedule/ScheduleHeader.vue'
 import TaskCard from '../components/schedule/TaskCard.vue'
@@ -13,7 +14,6 @@ type StaticEvent = {
   end: Date
   importance: Importance
   isDone: boolean
-  energyCost: number // percent
 }
 
 const today = new Date()
@@ -38,7 +38,6 @@ const events: StaticEvent[] = [
     end: at(7, 45),
     importance: Importance.Low,
     isDone: true,
-    energyCost: 10,
   },
   {
     id: 'e2',
@@ -47,7 +46,6 @@ const events: StaticEvent[] = [
     end: at(8, 45),
     importance: Importance.Normal,
     isDone: false,
-    energyCost: 10,
   },
   {
     id: 'e3',
@@ -56,7 +54,6 @@ const events: StaticEvent[] = [
     end: at(9, 30),
     importance: Importance.High,
     isDone: false,
-    energyCost: 10,
   },
   {
     id: 'e4',
@@ -65,7 +62,6 @@ const events: StaticEvent[] = [
     end: at(11, 0),
     importance: Importance.Normal,
     isDone: false,
-    energyCost: 10,
   },
   {
     id: 'e5',
@@ -74,8 +70,8 @@ const events: StaticEvent[] = [
     end: at(14, 0),
     importance: Importance.Medium,
     isDone: false,
-    energyCost: 20,
   },
+
 ]
 
 function diffMinutes(a: Date, b: Date) {
@@ -128,8 +124,8 @@ const dateLabel = computed(() => {
 </script>
 
 <template>
-  <section class="relative mx-auto flex h-full max-w-[402px] flex-col items-center gap-6 px-[31px] py-10">
-    <ScheduleHeader :date-label="dateLabel" :energy-percent="70" />
+  <section class="relative mx-auto flex h-full max-w-[402px] flex-col items-center gap-6 px-[31px] py-10 overflow-y-auto">
+  <ScheduleHeader :date-label="dateLabel" />
 
     <div class="flex w-full flex-col items-center gap-2 py-2">
       <!-- Optional current window background stripe (per-item highlight is already applied) -->
@@ -148,7 +144,6 @@ const dateLabel = computed(() => {
               <TaskCard
                 :title="it.event.title"
                 :time-label="formatRange(it.event.start, it.event.end)"
-                :energy-cost-label="`消耗${it.event.energyCost}%`"
                 :importance="it.event.importance"
                 :is-done="it.event.isDone"
                 :is-current="it.isCurrent"
@@ -167,7 +162,7 @@ const dateLabel = computed(() => {
     </div>
 
     <!-- FAB -->
-    <div class="pointer-events-none absolute right-[31px] bottom-[32px]">
+    <div class="pointer-events-none fixed right-[31px] bottom-[32px]">
       <div class="pointer-events-auto">
         <FabAdd />
       </div>

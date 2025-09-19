@@ -1,16 +1,13 @@
 <script setup lang="ts">
-import EnergyPill from './EnergyPill.vue'
-
 const props = withDefaults(
-  defineProps<{ dateLabel?: string; energyPercent?: number }>(),
-  { dateLabel: '04/09 星期四', energyPercent: 70 }
+  defineProps<{ dateLabel?: string }>(),
+  { dateLabel: '04/09 星期四' }
 )
 </script>
 
 <template>
-  <header class="flex w-full items-center justify-between gap-[55px] px-[2px]">
+  <header class="px-[33px] py-4 fixed top-0 z-10 flex w-full items-center justify-start gap-[12px] backdrop-blur-sm">
     <h1 class="text-[16px] font-medium leading-[1.326]">{{ props.dateLabel }}</h1>
-    <EnergyPill :percent="props.energyPercent" />
   </header>
 </template>
 
