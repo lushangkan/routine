@@ -9,6 +9,7 @@ function atToday(h: number, m: number) {
 
 export async function seedDemoEvents(count = 5) {
   const createdISO = new Date().toISOString()
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
   // start from 7:00, generate contiguous blocks with random lengths and gaps
   let cursor = atToday(7, 0)
@@ -48,6 +49,7 @@ export async function seedDemoEvents(count = 5) {
       subtasks: makeSubtasks(),
       createdAt: createdISO,
       updatedAt: createdISO,
+      timezone,
     }
 
     toAdd.push(ev)

@@ -22,4 +22,5 @@ export interface CalendarEvent {
   subtasks?: Subtask[] // 逗号分隔输入后保存为数组（V1 仅显示/勾选）
   createdAt: string // ISO
   updatedAt: string // ISO
+  timezone?: string // 记录创建时的时区，便于后续扩展
 }
