@@ -13,9 +13,15 @@ import { Importance, type CalendarEvent, type Subtask } from '../models/event'
 import { useDayEvents } from '@/composables/useDayEvents'
 import { addEvent, deleteEvent, updateEvent } from '@/db'
 import { nanoid } from 'nanoid'
+import ScheduleDatePicker from '@/components/schedule/ScheduleDatePicker.vue'
 
-const today = new Date()
-const { events: eventsRaw, loading } = useDayEvents(today)
+function startOfDay(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0)
+}
+
+const selectedDate = ref(startOfDay(new Date()))
+const datePickerOpen = ref(false)
+const { events: eventsRaw, loading } = useDayEvents(selectedDate)
 
 type UiEvent = {
   id: string
@@ -90,12 +96,25 @@ const items = computed<Item[]>(() => {
 })
 
 const dateLabel = computed(() => {
-  const d = today
+  const d = selectedDate.value
   const month = `${d.getMonth() + 1}`.padStart(2, '0')
   const day = `${d.getDate()}`.padStart(2, '0')
   const weekday = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][d.getDay()]
   return `${month}/${day} ${weekday}`
 })
+
+function handleToggleDatePicker() {
+  datePickerOpen.value = !datePickerOpen.value
+}
+
+function handleDatePickerOpenChange(value: boolean) {
+  datePickerOpen.value = value
+}
+
+function handleDateSelect(value: Date) {
+  selectedDate.value = startOfDay(value)
+  datePickerOpen.value = false
+}
 
 async function onToggleDone(id: string, value: boolean) {
   await updateEvent(id, { isDone: value, updatedAt: new Date().toISOString() })
@@ -299,6 +318,12 @@ watch(editorOpen, (value) => {
   }
 })
 
+watch(selectedDate, () => {
+  closePopover()
+  expandedEventIds.value = []
+  cancelLongPress()
+})
+
 watch(
   eventsRaw,
   (list) => {
@@ -324,8 +349,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="relative mx-auto flex h-full max-w-[402px] flex-col items-center gap-6 px-[31px] py-10 overflow-y-auto">
-    <ScheduleHeader :date-label="dateLabel" />
+  <section
+    class="relative mx-auto flex h-full max-w-[402px] flex-col items-center gap-6 overflow-y-auto px-[31px] pb-24 pt-16"
+  >
+    <ScheduleHeader
+      :date-label="dateLabel"
+      :picker-open="datePickerOpen"
+      @toggle-date-picker="handleToggleDatePicker"
+    />
+    <ScheduleDatePicker
+      :open="datePickerOpen"
+      :selected-date="selectedDate"
+      @update:open="handleDatePickerOpenChange"
+      @select="handleDateSelect"
+    />
 
     <div class="flex w-full flex-col items-center gap-2 py-2">
       <template v-if="loading">
@@ -336,7 +373,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="items.length === 0">
         <div class="w-full py-10 text-center text-neutral-500">
-          今天还没有日程
+          这一天还没有日程
         </div>
       </template>
 
@@ -402,6 +439,7 @@ onBeforeUnmount(() => {
     :mode="editorMode"
     :event="editingEvent"
     :events-for-day="eventsRaw"
+    :default-day="selectedDate"
     @update:open="editorOpen = $event"
     @submit="handleEditorSubmit"
   />
