@@ -198,9 +198,19 @@ async function handleSubtaskToggle(eventId: string, payload: { id: string; done:
   const event = eventsRaw.value.find((item) => item.id === eventId)
   if (!event || !event.subtasks) return
 
-  const updatedSubtasks = event.subtasks.map((subtask) =>
-    subtask.id === payload.id ? { ...subtask, done: payload.done } : subtask,
-  )
+  const updatedSubtasks: Subtask[] = event.subtasks.map((subtask) => {
+    const normalized: Subtask = {
+      id: subtask.id,
+      title: subtask.title,
+      done: subtask.done,
+    }
+
+    if (subtask.id === payload.id) {
+      normalized.done = payload.done
+    }
+
+    return normalized
+  })
 
   try {
     await updateEvent(eventId, {
