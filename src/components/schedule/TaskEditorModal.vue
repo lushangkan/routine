@@ -41,6 +41,7 @@ const props = withDefaults(
     mode?: 'create' | 'edit'
     event: CalendarEvent | null
     eventsForDay: CalendarEvent[]
+    defaultDay?: Date | null
   }>(),
   {
     mode: 'create',
@@ -183,7 +184,7 @@ function initialiseForm() {
     metaCreatedAt.value = event.createdAt
     metaTimezone.value = event.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   } else {
-    const { start, end } = defaultEventRange()
+    const { start, end } = defaultEventRange(props.defaultDay ?? undefined)
     formState.id = undefined
     formState.title = ''
     formState.description = ''

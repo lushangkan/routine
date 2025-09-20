@@ -39,8 +39,25 @@ export function parseDateTimeLocal(value: string | null | undefined): Date | nul
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
-export function defaultEventRange(): { start: Date; end: Date } {
-  const start = roundToNextHalfHour(new Date())
+function isSameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  )
+}
+
+export function defaultEventRange(baseDay?: Date): { start: Date; end: Date } {
+  const now = new Date()
+  const base = baseDay
+    ? new Date(baseDay.getFullYear(), baseDay.getMonth(), baseDay.getDate(), now.getHours(), now.getMinutes(), 0, 0)
+    : new Date(now)
+
+  let start = roundToNextHalfHour(base)
+  if (baseDay && !isSameDay(start, baseDay)) {
+    start = new Date(baseDay.getFullYear(), baseDay.getMonth(), baseDay.getDate(), 23, 0, 0, 0)
+  }
+
   const end = addMinutes(start, 30)
   return { start, end }
 }
