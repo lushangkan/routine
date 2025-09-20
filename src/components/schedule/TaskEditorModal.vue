@@ -273,10 +273,10 @@ const saveDisabled = computed(
 <template>
   <DialogRoot :open="open" @update:open="emit('update:open', $event)">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 bg-black/40 backdrop-blur-[2px]" />
+      <DialogOverlay class="fixed inset-0 bg-black/40 backdrop-blur-[2px] z-20" />
       <DialogContent
         :style="contentStyle"
-        class="fixed left-0 bottom-0 flex h-[60%] w-full max-h-[720px] flex-col rounded-t-3xl border border-neutral-200 border-b-0 bg-white px-5 pb-5 pt-4 shadow-[0_-12px_32px_rgba(0,0,0,0.12)]"
+        class="z-20 fixed left-0 bottom-0 flex h-[60%] w-full max-h-[720px] flex-col rounded-t-3xl border border-neutral-200 border-b-0 bg-white px-5 pb-5 pt-4 shadow-[0_-12px_32px_rgba(0,0,0,0.12)]"
       >
         <header class="flex items-center justify-between pb-2">
           <DialogTitle class="text-[18px] font-semibold text-neutral-900">
