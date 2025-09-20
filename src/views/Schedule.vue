@@ -9,7 +9,7 @@ import TaskActionPopover from '../components/schedule/TaskActionPopover.vue'
 import TaskEditorModal, {
   type TaskEditorSubmitPayload,
 } from '../components/schedule/TaskEditorModal.vue'
-import { Importance, type CalendarEvent } from '../models/event'
+import { Importance, type CalendarEvent, type Subtask } from '../models/event'
 import { useDayEvents } from '@/composables/useDayEvents'
 import { addEvent, deleteEvent, updateEvent } from '@/db'
 import { nanoid } from 'nanoid'
@@ -24,6 +24,7 @@ type UiEvent = {
   end: Date
   importance: Importance
   isDone: boolean
+  subtasks: Subtask[]
   raw: CalendarEvent
 }
 
@@ -69,6 +70,7 @@ const items = computed<Item[]>(() => {
     end: new Date(e.end),
     importance: e.importance,
     isDone: e.isDone,
+    subtasks: e.subtasks ? [...e.subtasks] : [],
     raw: e,
   }))
   for (let i = 0; i < evts.length; i++) {
@@ -97,6 +99,20 @@ const dateLabel = computed(() => {
 
 async function onToggleDone(id: string, value: boolean) {
   await updateEvent(id, { isDone: value, updatedAt: new Date().toISOString() })
+}
+
+async function onToggleSubtask(eventId: string, subtaskId: string, done: boolean) {
+  const target = eventsRaw.value.find((evt) => evt.id === eventId)
+  if (!target?.subtasks) return
+
+  const updatedSubtasks = target.subtasks.map((item) =>
+    item.id === subtaskId ? { ...item, done } : item,
+  )
+
+  await updateEvent(eventId, {
+    subtasks: updatedSubtasks,
+    updatedAt: new Date().toISOString(),
+  })
 }
 
 const editorOpen = ref(false)
@@ -288,7 +304,9 @@ onBeforeUnmount(() => {
                   :time-label="formatRange(it.event.start, it.event.end)"
                   :importance="it.event.importance"
                   :is-done="it.event.isDone"
+                  :subtasks="it.event.subtasks"
                   @update:is-done="onToggleDone(it.event.id, $event)"
+                  @toggle-subtask="(subtaskId, done) => onToggleSubtask(it.event.id, subtaskId, done)"
                   :is-current="it.isCurrent"
                 />
               </div>
