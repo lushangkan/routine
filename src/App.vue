@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
 import { Calendar, Settings } from 'lucide-vue-next'
+import AppToaster from '@/components/common/AppToaster.vue'
 
 const route = useRoute()
 
@@ -12,6 +13,7 @@ const tabs = [
 
 <template>
   <div class="h-dvh w-full bg-white text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
+    <AppToaster />
     <main class="pb-16 h-full overflow-hidden">
       <router-view />
     </main>
@@ -37,7 +39,6 @@ const tabs = [
       </ul>
     </nav>
   </div>
-  
 </template>
 
 <style scoped></style>
