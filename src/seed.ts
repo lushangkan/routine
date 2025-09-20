@@ -1,6 +1,7 @@
 import { Importance, type CalendarEvent, type Subtask } from '@/models/event'
-import { addEvent, calendarDb } from '@/db'
+import { addEventWithRules, calendarDb, getMaxOrderForDay } from '@/db'
 import { faker } from '@faker-js/faker'
+import { toDayKey } from '@/utils/datetime'
 
 function atToday(h: number, m: number) {
   const d = new Date()
@@ -28,17 +29,20 @@ export async function seedDemoEvents(count = 5) {
     return arr
   }
 
-  const toAdd: CalendarEvent[] = []
+  let added = 0
   for (let i = 0; i < count; i++) {
     const durationMin = faker.number.int({ min: 30, max: 90 })
-    const end = new Date(cursor.getTime() + durationMin * 60000)
+    const dayKey = toDayKey(cursor)
+    const order = (await getMaxOrderForDay(dayKey)) + 1000
 
     const ev: CalendarEvent = {
       id: faker.string.uuid(),
       title: faker.lorem.words({ min: 1, max: 3 }),
       description: Math.random() < 0.5 ? faker.lorem.sentence() : undefined,
       start: cursor.toISOString(),
-      end: end.toISOString(),
+      durationMin,
+      dayKey,
+      order,
       importance: faker.helpers.arrayElement([
         Importance.Low,
         Importance.Normal,
@@ -52,34 +56,49 @@ export async function seedDemoEvents(count = 5) {
       timezone,
     }
 
-    toAdd.push(ev)
+    await addEventWithRules(ev)
+    added++
+
+    // 可能插入一个灵活任务
+    if (Math.random() < 0.5) {
+      const flex: CalendarEvent = {
+        id: faker.string.uuid(),
+        title: faker.lorem.words({ min: 1, max: 3 }),
+        description: Math.random() < 0.5 ? faker.lorem.sentence() : undefined,
+        durationMin: faker.number.int({ min: 10, max: 50 }),
+        dayKey,
+        order: (await getMaxOrderForDay(dayKey)) + 1000,
+        importance: faker.helpers.arrayElement([
+          Importance.Low,
+          Importance.Normal,
+          Importance.Medium,
+          Importance.High,
+        ]),
+        isDone: Math.random() < 0.2,
+        subtasks: makeSubtasks(),
+        createdAt: createdISO,
+        updatedAt: createdISO,
+        timezone,
+      }
+      await addEventWithRules(flex)
+      added++
+    }
 
     // move cursor forward with a small random gap
+    const end = new Date(cursor.getTime() + durationMin * 60000)
     const gapMin = faker.number.int({ min: 5, max: 30 })
     cursor = new Date(end.getTime() + gapMin * 60000)
   }
 
-  for (const ev of toAdd) await addEvent(ev)
-
-  return toAdd.length
-}
-
-function getLocalDayRangeISO(d: Date) {
-  const startLocal = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0)
-  const endLocal = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999)
-  return { startISO: startLocal.toISOString(), endISO: endLocal.toISOString() }
+  return added
 }
 
 export async function clearTodayEvents() {
   const today = new Date()
-  const { startISO, endISO } = getLocalDayRangeISO(today)
-  const rows = await calendarDb
-    .table('events')
-    .where('start')
-    .between(startISO, endISO, true, true)
-    .toArray()
+  const dayKey = toDayKey(today)
+  const rows = await calendarDb.table('events').where('dayKey').equals(dayKey).toArray()
   if (rows.length === 0) return 0
-  const ids = rows.map(r => r.id)
+  const ids = rows.map((r) => r.id)
   await calendarDb.table('events').bulkDelete(ids)
   return ids.length
 }

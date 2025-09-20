@@ -3,7 +3,6 @@ defineOptions({ name: 'ScheduleView' })
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import ScheduleHeader from '../components/schedule/ScheduleHeader.vue'
 import TaskCard from '../components/schedule/TaskCard.vue'
-import TimeMarker from '../components/schedule/TimeMarker.vue'
 import FabAdd from '../components/common/FabAdd.vue'
 import TaskActionPopover from '../components/schedule/TaskActionPopover.vue'
 import TaskEditorModal, {
@@ -13,9 +12,10 @@ import { Importance, type CalendarEvent, type Subtask } from '../models/event'
 import { useDayEvents } from '@/composables/useDayEvents'
 import { toast } from '@/composables/useToast'
 import { getErrorMessage } from '@/utils/error'
-import { addEvent, deleteEvent, updateEvent } from '@/db'
+import { deleteEvent, updateEvent, swapOrders, addEventWithRules, updateEventWithRules } from '@/db'
 import { nanoid } from 'nanoid'
 import ScheduleDatePicker from '@/components/schedule/ScheduleDatePicker.vue'
+import { toDayKey, formatDuration, endFromStartAndDuration } from '@/utils/datetime'
 
 function startOfDay(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0)
@@ -28,20 +28,16 @@ const { events: eventsRaw, loading } = useDayEvents(selectedDate)
 type UiEvent = {
   id: string
   title: string
-  start: Date
-  end: Date
+  start?: Date
+  durationMin: number
   importance: Importance
   isDone: boolean
+  description?: string
   subtasks: Subtask[]
+  order: number
+  dayKey: string
   raw: CalendarEvent
-}
-
-function diffMinutes(a: Date, b: Date) {
-  return Math.max(0, Math.round((b.getTime() - a.getTime()) / 60000))
-}
-
-function formatRange(a: Date, b: Date) {
-  return `${formatLabel(a)} - ${formatLabel(b)}`
+  isCurrent: boolean
 }
 
 function formatLabel(d: Date) {
@@ -54,47 +50,26 @@ function formatLabel(d: Date) {
 
 const now = computed(() => new Date())
 
-interface EventItem {
-  type: 'event'
-  event: UiEvent
-  isCurrent: boolean
-}
-
-interface GapItem {
-  type: 'gap'
-  minutes: number
-  isCurrent: boolean
-  key: string
-}
-
-type Item = EventItem | GapItem
-
-const items = computed<Item[]>(() => {
-  const out: Item[] = []
-  const evts: UiEvent[] = eventsRaw.value.map((e: CalendarEvent) => ({
-    id: e.id,
-    title: e.title,
-    start: new Date(e.start),
-    end: new Date(e.end),
-    importance: e.importance,
-    isDone: e.isDone,
-    subtasks: e.subtasks ?? [],
-    raw: e,
-  }))
-  for (let i = 0; i < evts.length; i++) {
-    const e = evts[i]
-    const inEvent = now.value >= e.start && now.value < e.end
-    out.push({ type: 'event', event: e, isCurrent: inEvent })
-    const next = evts[i + 1]
-    if (next) {
-      const gap = diffMinutes(e.end, next.start)
-      if (gap > 1) {
-        const inGap = now.value >= e.end && now.value < next.start
-        out.push({ type: 'gap', minutes: gap, isCurrent: inGap, key: `${e.id}-${next.id}` })
-      }
+const uiEvents = computed<UiEvent[]>(() => {
+  return eventsRaw.value.map((e: CalendarEvent) => {
+    const start = e.start ? new Date(e.start) : undefined
+    const isCurrent = !!(start && now.value >= start && now.value < endFromStartAndDuration(start, e.durationMin))
+    const ui: UiEvent = {
+      id: e.id,
+      title: e.title,
+      start,
+      durationMin: e.durationMin,
+      importance: e.importance,
+      isDone: e.isDone,
+      description: e.description,
+      subtasks: e.subtasks ?? [],
+      order: e.order,
+      dayKey: e.dayKey,
+      raw: e,
+      isCurrent,
     }
-  }
-  return out
+    return ui
+  })
 })
 
 const dateLabel = computed(() => {
@@ -285,37 +260,92 @@ function handleFabClick() {
   openEditor('create')
 }
 
+async function handleMoveUp(id: string) {
+  const list = eventsRaw.value
+  const idx = list.findIndex((e) => e.id === id)
+  if (idx <= 0) {
+    toast.error('不可早于其他任务')
+    return
+  }
+  const cur = list[idx]
+  const prev = list[idx - 1]
+  const dayKey = cur.dayKey
+  const curFixed = !!cur.start
+  const prevFixed = !!prev.start
+  if (curFixed && prevFixed) {
+    toast.error('不可早于其他任务')
+    return
+  }
+  try {
+    await swapOrders(dayKey, cur.id, prev.id)
+  } catch (error) {
+    console.error('[schedule] 上移失败', error)
+    toast.error('上移失败', { description: getErrorMessage(error) })
+  }
+}
+
+async function handleMoveDown(id: string) {
+  const list = eventsRaw.value
+  const idx = list.findIndex((e) => e.id === id)
+  if (idx < 0 || idx >= list.length - 1) {
+    toast.error('不可晚于其他任务')
+    return
+  }
+  const cur = list[idx]
+  const next = list[idx + 1]
+  const dayKey = cur.dayKey
+  const curFixed = !!cur.start
+  const nextFixed = !!next.start
+  if (curFixed && nextFixed) {
+    toast.error('不可晚于其他任务')
+    return
+  }
+  try {
+    await swapOrders(dayKey, cur.id, next.id)
+  } catch (error) {
+    console.error('[schedule] 下移失败', error)
+    toast.error('下移失败', { description: getErrorMessage(error) })
+  }
+}
+
 async function handleEditorSubmit(payload: TaskEditorSubmitPayload) {
   try {
+    const nowISO = new Date().toISOString()
+    const selectedDayKey = toDayKey(selectedDate.value)
+
     if (editorMode.value === 'edit' && payload.id) {
-      await updateEvent(payload.id, {
+      await updateEventWithRules(payload.id, {
         title: payload.title,
         description: payload.description,
         start: payload.start,
-        end: payload.end,
+        durationMin: payload.durationMin,
         importance: payload.importance,
         isDone: payload.isDone,
+        // 若是灵活任务，dayKey 由视图当天决定；固定任务则由 start 推导
+        dayKey: payload.start ? undefined : selectedDayKey,
         subtasks: payload.subtasks,
-        updatedAt: payload.updatedAt,
+        updatedAt: payload.updatedAt ?? nowISO,
         timezone: payload.timezone,
       })
       toast.success('日程已更新', { description: '修改已保存。' })
     } else {
       const id = payload.id ?? nanoid()
-      const eventToAdd: CalendarEvent = {
+      await addEventWithRules({
         id,
         title: payload.title,
         description: payload.description,
         start: payload.start,
-        end: payload.end,
+        durationMin: payload.durationMin,
+        // 灵活任务用当前视图 dayKey；固定任务由 DB 用 start 推导
+        dayKey: payload.start ? undefined : selectedDayKey,
+        order: 0,
         importance: payload.importance,
         isDone: payload.isDone,
         subtasks: payload.subtasks,
-        createdAt: payload.createdAt,
-        updatedAt: payload.updatedAt,
+        createdAt: payload.createdAt ?? nowISO,
+        updatedAt: payload.updatedAt ?? nowISO,
         timezone: payload.timezone,
-      }
-      await addEvent(eventToAdd)
+      } as unknown as CalendarEvent)
       toast.success('已添加日程', { description: '新任务已保存。' })
     }
     editorOpen.value = false
@@ -324,6 +354,7 @@ async function handleEditorSubmit(payload: TaskEditorSubmitPayload) {
     toast.error('保存失败', { description: getErrorMessage(error) })
   }
 }
+
 
 watch(editorOpen, (value) => {
   if (!value) {
@@ -344,11 +375,7 @@ watch(
       closePopover()
     }
 
-    const validIds = new Set(
-      list
-        .filter((evt) => (evt.subtasks?.length ?? 0) > 0)
-        .map((evt) => evt.id),
-    )
+    const validIds = new Set(list.filter((evt) => (evt.subtasks?.length ?? 0) > 0).map((evt) => evt.id))
     if (expandedEventIds.value.some((id) => !validIds.has(id))) {
       expandedEventIds.value = expandedEventIds.value.filter((id) => validIds.has(id))
     }
@@ -363,19 +390,11 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="relative mx-auto flex h-full max-w-[402px] flex-col items-center gap-6 overflow-y-auto px-[31px] pb-24 pt-16"
-  >
-    <ScheduleHeader
-      :date-label="dateLabel"
-      :picker-open="datePickerOpen"
-      @toggle-date-picker="handleToggleDatePicker"
-    />
-    <ScheduleDatePicker
-      :open="datePickerOpen"
-      :selected-date="selectedDate"
-      @update:open="handleDatePickerOpenChange"
-      @select="handleDateSelect"
-    />
+    class="relative mx-auto flex h-full max-w-[402px] flex-col items-center gap-6 overflow-y-auto px-[31px] pb-24 pt-16">
+    <ScheduleHeader :date-label="dateLabel" :picker-open="datePickerOpen"
+      @toggle-date-picker="handleToggleDatePicker" />
+    <ScheduleDatePicker :open="datePickerOpen" :selected-date="selectedDate" @update:open="handleDatePickerOpenChange"
+      @select="handleDateSelect" />
 
     <div class="flex w-full flex-col items-center gap-2 py-2">
       <template v-if="loading">
@@ -384,48 +403,30 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
-      <template v-else-if="items.length === 0">
+      <template v-else-if="uiEvents.length === 0">
         <div class="w-full py-10 text-center text-neutral-500">
           这一天还没有日程
         </div>
       </template>
 
       <template v-else>
-        <template v-for="it in items" :key="it.type === 'event' ? it.event.id : it.key">
-          <div v-if="it.type === 'event'" class="w-full">
-            <div :class="['rounded-md', it.isCurrent ? 'bg-neutral-100' : '']">
-              <div class="flex items-center gap-2 px-[2px] pt-2">
+        <template v-for="ev in uiEvents" :key="ev.id">
+          <div class="w-full">
+            <div :class="['rounded-md', ev.isCurrent ? 'bg-neutral-100' : '']">
+              <div v-if="ev.start" class="flex items-center gap-2 px-[2px] pt-2">
                 <div class="text-[14px] leading-[1.326] text-neutral-500">
-                  {{ formatLabel(it.event.start) }}
+                  {{ formatLabel(ev.start) }}
                 </div>
               </div>
-              <div
-                class="px-0 py-2"
-                @pointerdown="handleEventPointerDown(it.event.raw, $event)"
-                @pointerup="handleEventPointerUp($event)"
-                @pointerleave="handleEventPointerLeave($event)"
-                @pointercancel="handleEventPointerCancel"
-                @contextmenu.prevent
-              >
-                <TaskCard
-                  :title="it.event.title"
-                  :time-label="formatRange(it.event.start, it.event.end)"
-                  :importance="it.event.importance"
-                  :is-done="it.event.isDone"
-                  @update:is-done="onToggleDone(it.event.id, $event)"
-                  :is-current="it.isCurrent"
-                  :subtasks="it.event.subtasks"
-                  :is-expanded="isEventExpanded(it.event.id)"
-                  @toggle-expand="handleEventToggleExpand(it.event.id)"
-                  @toggle-subtask="handleSubtaskToggle(it.event.id, $event)"
-                />
+              <div class="px-0 py-2" @pointerdown="handleEventPointerDown(ev.raw, $event)"
+                @pointerup="handleEventPointerUp($event)" @pointerleave="handleEventPointerLeave($event)"
+                @pointercancel="handleEventPointerCancel" @contextmenu.prevent>
+                <TaskCard :title="ev.title" :time-label="formatDuration(ev.durationMin)" :description="ev.description"
+                  :importance="ev.importance" :is-done="ev.isDone" @update:is-done="onToggleDone(ev.id, $event)"
+                  :is-current="ev.isCurrent" :subtasks="ev.subtasks" :is-expanded="isEventExpanded(ev.id)"
+                  @toggle-expand="handleEventToggleExpand(ev.id)" @toggle-subtask="handleSubtaskToggle(ev.id, $event)"
+                  @move-up="handleMoveUp(ev.id)" @move-down="handleMoveDown(ev.id)" />
               </div>
-            </div>
-          </div>
-
-          <div v-else class="w-full">
-            <div :class="['rounded-md', it.isCurrent ? 'bg-neutral-100' : '']">
-              <TimeMarker :minutes="it.minutes" />
             </div>
           </div>
         </template>
@@ -439,23 +440,11 @@ onBeforeUnmount(() => {
     </div>
   </section>
 
-  <TaskActionPopover
-    :open="popoverOpen"
-    :anchor="popoverAnchor"
-    @close="handlePopoverClose"
-    @edit="handlePopoverEdit"
-    @delete="handlePopoverDelete"
-  />
+  <TaskActionPopover :open="popoverOpen" :anchor="popoverAnchor" @close="handlePopoverClose" @edit="handlePopoverEdit"
+    @delete="handlePopoverDelete" />
 
-  <TaskEditorModal
-    :open="editorOpen"
-    :mode="editorMode"
-    :event="editingEvent"
-    :events-for-day="eventsRaw"
-    :default-day="selectedDate"
-    @update:open="editorOpen = $event"
-    @submit="handleEditorSubmit"
-  />
+  <TaskEditorModal :open="editorOpen" :mode="editorMode" :event="editingEvent" :events-for-day="eventsRaw"
+    :default-day="selectedDate" @update:open="editorOpen = $event" @submit="handleEditorSubmit" />
 </template>
 
 <style scoped></style>

@@ -25,8 +25,8 @@ export interface TaskEditorSubmitPayload {
   id?: string
   title: string
   description?: string
-  start: string
-  end: string
+  start?: string
+  durationMin: number
   importance: Importance
   isDone: boolean
   subtasks?: Subtask[]
@@ -58,7 +58,8 @@ interface FormState {
   title: string
   description: string
   startLocal: string
-  endLocal: string
+  durationMin: number
+  isFixed: boolean
   importance: Importance
   isDone: boolean
   subtasks: Subtask[]
@@ -69,7 +70,8 @@ const formState = reactive<FormState>({
   title: '',
   description: '',
   startLocal: '',
-  endLocal: '',
+  durationMin: 30,
+  isFixed: false,
   importance: Importance.Normal,
   isDone: false,
   subtasks: [],
@@ -81,23 +83,30 @@ const titleInputRef = ref<HTMLInputElement | null>(null)
 const errorMessage = ref('')
 const isInternalSubmitting = ref(false)
 
-const startDate = computed(() => parseDateTimeLocal(formState.startLocal))
-const endDate = computed(() => parseDateTimeLocal(formState.endLocal))
+const startDate = computed(() => (formState.isFixed ? parseDateTimeLocal(formState.startLocal) : null))
+const endDate = computed(() => {
+  if (!formState.isFixed) return null
+  const s = startDate.value
+  if (!s) return null
+  return new Date(s.getTime() + Math.max(0, Math.round(formState.durationMin)) * 60000)
+})
 
 const conflictingEvent = computed(() => {
-  if (!startDate.value || !endDate.value) return null
+  if (!formState.isFixed || !startDate.value || !endDate.value) return null
   return (
     props.eventsForDay.find((evt) => {
+      if (!evt.start) return false // 仅与固定任务比较
       if (props.mode === 'edit' && props.event && evt.id === props.event.id) return false
       const evtStart = new Date(evt.start)
-      const evtEnd = new Date(evt.end)
+      const evtEnd = new Date(evtStart.getTime() + (evt.durationMin ?? 0) * 60000)
       return startDate.value! < evtEnd && endDate.value! > evtStart
     }) ?? null
   )
 })
 
 const isRangeInvalid = computed(() => {
-  if (!startDate.value || !endDate.value) return false
+  if (!formState.isFixed) return false
+  if (!startDate.value || !endDate.value) return true
   return startDate.value >= endDate.value
 })
 
@@ -105,6 +114,13 @@ const importanceModel = computed({
   get: () => String(formState.importance),
   set: (val: string) => {
     formState.importance = Number(val) as Importance
+  },
+})
+
+const taskTypeModel = computed({
+  get: () => (formState.isFixed ? 'fixed' : 'flex'),
+  set: (val: string) => {
+    formState.isFixed = val === 'fixed'
   },
 })
 
@@ -160,7 +176,7 @@ watch(
 )
 
 watch(
-  () => [formState.title, formState.startLocal, formState.endLocal],
+  () => [formState.title, formState.startLocal, formState.durationMin, formState.isFixed],
   () => {
     if (errorMessage.value) {
       errorMessage.value = ''
@@ -176,20 +192,22 @@ function initialiseForm() {
     formState.id = event.id
     formState.title = event.title
     formState.description = event.description ?? ''
-    formState.startLocal = toDateTimeLocalValue(new Date(event.start))
-    formState.endLocal = toDateTimeLocalValue(new Date(event.end))
+    formState.isFixed = !!event.start
+    formState.startLocal = event.start ? toDateTimeLocalValue(new Date(event.start)) : ''
+    formState.durationMin = event.durationMin
     formState.importance = event.importance
     formState.isDone = event.isDone
     formState.subtasks = event.subtasks ? event.subtasks.map((item) => ({ ...item })) : []
     metaCreatedAt.value = event.createdAt
     metaTimezone.value = event.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   } else {
-    const { start, end } = defaultEventRange(props.defaultDay ?? undefined)
+    const { start } = defaultEventRange(props.defaultDay ?? undefined)
     formState.id = undefined
     formState.title = ''
     formState.description = ''
+    formState.isFixed = false // 默认灵活任务
     formState.startLocal = toDateTimeLocalValue(start)
-    formState.endLocal = toDateTimeLocalValue(end)
+    formState.durationMin = 30
     formState.importance = Importance.Normal
     formState.isDone = false
     formState.subtasks = []
@@ -233,17 +251,23 @@ function handleSubmit() {
     errorMessage.value = '请填写标题'
     return
   }
-  if (!startDate.value || !endDate.value) {
-    errorMessage.value = '请填写完整的开始和结束时间'
+  if (formState.durationMin <= 0 || !Number.isFinite(formState.durationMin)) {
+    errorMessage.value = '请填写有效的时长（分钟）'
     return
   }
-  if (isRangeInvalid.value) {
-    errorMessage.value = '结束时间必须晚于开始时间'
-    return
-  }
-  if (conflictingEvent.value) {
-    errorMessage.value = '该时间段与其它日程冲突'
-    return
+  if (formState.isFixed) {
+    if (!startDate.value) {
+      errorMessage.value = '请填写开始时间'
+      return
+    }
+    if (isRangeInvalid.value) {
+      errorMessage.value = '结束时间必须晚于开始时间'
+      return
+    }
+    if (conflictingEvent.value) {
+      errorMessage.value = '该时间段与其它日程冲突'
+      return
+    }
   }
 
   isInternalSubmitting.value = true
@@ -252,8 +276,8 @@ function handleSubmit() {
     id: formState.id,
     title: trimmedTitle,
     description: formState.description.trim() || undefined,
-    start: startDate.value.toISOString(),
-    end: endDate.value.toISOString(),
+    start: formState.isFixed && startDate.value ? startDate.value.toISOString() : undefined,
+    durationMin: Math.round(formState.durationMin),
     importance: formState.importance,
     isDone: formState.isDone,
     subtasks: sanitiseSubtasks(),
@@ -266,9 +290,17 @@ function handleSubmit() {
   isInternalSubmitting.value = false
 }
 
-const saveDisabled = computed(
-  () => isRangeInvalid.value || !!conflictingEvent.value || isInternalSubmitting.value,
-)
+const saveDisabled = computed(() => {
+  if (isInternalSubmitting.value) return true
+  if (!formState.title.trim()) return true
+  if (formState.durationMin <= 0) return true
+  if (formState.isFixed) {
+    if (!startDate.value) return true
+    if (isRangeInvalid.value) return true
+    if (conflictingEvent.value) return true
+  }
+  return false
+})
 </script>
 
 <template>
@@ -320,26 +352,42 @@ const saveDisabled = computed(
           </div>
 
           <div class="flex flex-col gap-3">
+            <Label class="text-[13px] font-medium text-neutral-700">任务类型</Label>
+            <RadioGroupRoot v-model="taskTypeModel" class="grid grid-cols-2 gap-2">
+              <RadioGroupItem value="flex" class="rounded-xl border border-neutral-300 px-3 py-2 text-left text-[13px] text-neutral-700 transition data-[state=checked]:border-neutral-900 data-[state=checked]:bg-neutral-900 data-[state=checked]:text-white">
+                灵活任务
+              </RadioGroupItem>
+              <RadioGroupItem value="fixed" class="rounded-xl border border-neutral-300 px-3 py-2 text-left text-[13px] text-neutral-700 transition data-[state=checked]:border-neutral-900 data-[state=checked]:bg-neutral-900 data-[state=checked]:text-white">
+                固定任务
+              </RadioGroupItem>
+            </RadioGroupRoot>
+          </div>
+
+          <div class="flex flex-col gap-3">
             <div class="flex flex-col gap-2">
+              <Label class="text-[13px] font-medium text-neutral-700">时长（分钟） *</Label>
+              <input
+                v-model.number="formState.durationMin"
+                inputmode="numeric"
+                type="number"
+                min="1"
+                step="1"
+                class="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-[15px] text-neutral-900 focus:border-neutral-900 focus:outline-none"
+                placeholder="例如 45"
+              />
+            </div>
+            <div v-if="formState.isFixed" class="flex flex-col gap-2">
               <Label class="text-[13px] font-medium text-neutral-700">开始时间 *</Label>
               <input
                 v-model="formState.startLocal"
                 type="datetime-local"
                 class="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-[15px] text-neutral-900 focus:border-neutral-900 focus:outline-none"
               />
+              <p v-if="isRangeInvalid" class="text-[12px] text-neutral-600">结束时间需晚于开始时间</p>
+              <p v-if="conflictingEvent" class="text-[12px] text-neutral-600">
+                与「{{ conflictingEvent.title }}」时间冲突，请调整后再保存
+              </p>
             </div>
-            <div class="flex flex-col gap-2">
-              <Label class="text-[13px] font-medium text-neutral-700">结束时间 *</Label>
-              <input
-                v-model="formState.endLocal"
-                type="datetime-local"
-                class="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-[15px] text-neutral-900 focus:border-neutral-900 focus:outline-none"
-              />
-            </div>
-            <p v-if="isRangeInvalid" class="text-[12px] text-neutral-600">结束时间需晚于开始时间</p>
-            <p v-if="conflictingEvent" class="text-[12px] text-neutral-600">
-              与「{{ conflictingEvent.title }}」时间冲突，请调整后再保存
-            </p>
           </div>
 
           <div class="flex flex-col gap-3">

@@ -61,3 +61,27 @@ export function defaultEventRange(baseDay?: Date): { start: Date; end: Date } {
   const end = addMinutes(start, 30)
   return { start, end }
 }
+
+// 本地日期 -> YYYY-MM-DD
+export function toDayKey(date: Date): string {
+  const year = date.getFullYear()
+  const month = `${date.getMonth() + 1}`.padStart(2, '0')
+  const day = `${date.getDate()}`.padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+// Option A 格式：45分钟 / 1小时15分钟
+export function formatDuration(mins: number): string {
+  const m = Math.max(0, Math.round(mins))
+  if (m <= 0) return '0分钟'
+  const h = Math.floor(m / 60)
+  const mm = m % 60
+  if (h > 0 && mm === 0) return `${h}小时`
+  if (h === 0) return `${m}分钟`
+  return `${h}小时${mm}分钟`
+}
+
+// 通过 start 与时长得到结束时间
+export function endFromStartAndDuration(start: Date, durationMin: number): Date {
+  return addMinutes(start, durationMin)
+}

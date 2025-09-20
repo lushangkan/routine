@@ -10,18 +10,12 @@ import {
 import { calendarDb } from '@/db'
 import type { CalendarEvent } from '@/models/event'
 import { liveQuery } from 'dexie'
+import { toDayKey } from '@/utils/datetime'
 
 export interface UseDayEventsResult {
   events: Ref<CalendarEvent[]>
   loading: Ref<boolean>
   error: Ref<unknown | null>
-}
-
-// Compute local day boundaries and query events whose `start` falls into that day.
-function getLocalDayRangeISO(d: Date) {
-  const startLocal = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0)
-  const endLocal = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999)
-  return { startISO: startLocal.toISOString(), endISO: endLocal.toISOString() }
 }
 
 export function useDayEvents(targetDay: Ref<Date> | Date = new Date()): UseDayEventsResult {
@@ -47,13 +41,9 @@ export function useDayEvents(targetDay: Ref<Date> | Date = new Date()): UseDayEv
     events.value = []
     error.value = null
 
-    const { startISO, endISO } = getLocalDayRangeISO(day)
+    const dayKey = toDayKey(day)
     const observable = liveQuery(async () => {
-      return calendarDb
-        .table('events')
-        .where('start')
-        .between(startISO, endISO, true, true)
-        .sortBy('start')
+      return calendarDb.table('events').where('dayKey').equals(dayKey).sortBy('order')
     })
 
     const sub = observable.subscribe({
@@ -88,4 +78,3 @@ export function useDayEvents(targetDay: Ref<Date> | Date = new Date()): UseDayEv
 
   return { events, loading, error }
 }
-
