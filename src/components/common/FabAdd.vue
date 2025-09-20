@@ -11,11 +11,11 @@ function handleClick(event: MouseEvent) {
 <template>
   <button
     type="button"
-    class="grid h-[65px] w-[65px] place-items-center rounded-full border border-neutral-500 bg-white shadow-[0px_2px_4px_rgba(0,0,0,0.1),0px_8px_8px_rgba(0,0,0,0.09),0px_17px_10px_rgba(0,0,0,0.05),0px_31px_12px_rgba(0,0,0,0.01),0px_48px_13px_rgba(0,0,0,0)]"
+    class="grid h-[65px] w-[65px] place-items-center rounded-full border border-neutral-500 bg-black shadow-[0px_2px_4px_rgba(0,0,0,0.1),0px_8px_8px_rgba(0,0,0,0.09),0px_17px_10px_rgba(0,0,0,0.05),0px_31px_12px_rgba(0,0,0,0.01),0px_48px_13px_rgba(0,0,0,0)]"
     aria-label="新增"
     @click="handleClick"
   >
-    <Plus :size="24" />
+    <Plus class="text-white stroke-4" :size="24" />
   </button>
 </template>
 

@@ -304,7 +304,7 @@ onBeforeUnmount(() => {
       </template>
     </div>
 
-    <div class="pointer-events-none fixed right-[31px] bottom-[32px]">
+    <div class="pointer-events-none fixed right-[31px] bottom-[85px]">
       <div class="pointer-events-auto">
         <FabAdd @click="handleFabClick" />
       </div>
