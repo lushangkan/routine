@@ -1,4 +1,4 @@
-import { ref, onMounted, onUnmounted, type Ref } from 'vue'
+import { ref, onUnmounted, watch, isRef, type MaybeRef, type Ref } from 'vue'
 import { calendarDb } from '@/db'
 import type { CalendarEvent } from '@/models/event'
 import { liveQuery } from 'dexie'
@@ -16,40 +16,55 @@ function getLocalDayRangeISO(d: Date) {
   return { startISO: startLocal.toISOString(), endISO: endLocal.toISOString() }
 }
 
-export function useDayEvents(targetDay: Date = new Date()): UseDayEventsResult {
+export function useDayEvents(targetDay: MaybeRef<Date> = new Date()): UseDayEventsResult {
   const events = ref<CalendarEvent[]>([])
   const loading = ref(true)
   const error = ref<unknown | null>(null)
 
   let unsubscribe: (() => void) | undefined
 
-  onMounted(() => {
-    const { startISO, endISO } = getLocalDayRangeISO(targetDay)
-    const observable = liveQuery(async () => {
-      return calendarDb
-        .table('events')
-        .where('start')
-        .between(startISO, endISO, true, true)
-        .sortBy('start')
-    })
+  function cleanup() {
+    if (unsubscribe) {
+      unsubscribe()
+      unsubscribe = undefined
+    }
+  }
 
-    const sub = observable.subscribe({
-      next: (rows) => {
-        events.value = rows
-        loading.value = false
-        error.value = null
-      },
-      error: (err) => {
-        error.value = err
-        loading.value = false
-      },
-    })
+  watch(
+    () => (isRef(targetDay) ? targetDay.value : targetDay),
+    (day) => {
+      cleanup()
+      loading.value = true
+      error.value = null
 
-    unsubscribe = () => sub.unsubscribe()
-  })
+      const { startISO, endISO } = getLocalDayRangeISO(day)
+      const observable = liveQuery(async () => {
+        return calendarDb
+          .table('events')
+          .where('start')
+          .between(startISO, endISO, true, true)
+          .sortBy('start')
+      })
+
+      const sub = observable.subscribe({
+        next: (rows) => {
+          events.value = rows
+          loading.value = false
+          error.value = null
+        },
+        error: (err) => {
+          error.value = err
+          loading.value = false
+        },
+      })
+
+      unsubscribe = () => sub.unsubscribe()
+    },
+    { immediate: true },
+  )
 
   onUnmounted(() => {
-    if (unsubscribe) unsubscribe()
+    cleanup()
   })
 
   return { events, loading, error }

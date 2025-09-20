@@ -14,8 +14,21 @@ import { useDayEvents } from '@/composables/useDayEvents'
 import { addEvent, deleteEvent, updateEvent } from '@/db'
 import { nanoid } from 'nanoid'
 
-const today = new Date()
-const { events: eventsRaw, loading } = useDayEvents(today)
+function toDateOnly(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
+function isSameDayDate(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  )
+}
+
+const todayDate = toDateOnly(new Date())
+const selectedDate = ref<Date>(todayDate)
+const { events: eventsRaw, loading } = useDayEvents(selectedDate)
 
 type UiEvent = {
   id: string
@@ -88,12 +101,16 @@ const items = computed<Item[]>(() => {
 })
 
 const dateLabel = computed(() => {
-  const d = today
+  const d = selectedDate.value
   const month = `${d.getMonth() + 1}`.padStart(2, '0')
   const day = `${d.getDate()}`.padStart(2, '0')
   const weekday = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][d.getDay()]
   return `${month}/${day} ${weekday}`
 })
+
+const emptyMessage = computed(() =>
+  isSameDayDate(selectedDate.value, todayDate) ? '今天还没有日程' : '这一天还没有日程',
+)
 
 async function onToggleDone(id: string, value: boolean) {
   await updateEvent(id, { isDone: value, updatedAt: new Date().toISOString() })
@@ -251,7 +268,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="relative mx-auto flex h-full max-w-[402px] flex-col items-center gap-6 px-[31px] py-10 overflow-y-auto">
-    <ScheduleHeader :date-label="dateLabel" />
+    <ScheduleHeader v-model="selectedDate" :label="dateLabel" />
 
     <div class="flex w-full flex-col items-center gap-2 py-2">
       <template v-if="loading">
@@ -262,7 +279,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="items.length === 0">
         <div class="w-full py-10 text-center text-neutral-500">
-          今天还没有日程
+          {{ emptyMessage }}
         </div>
       </template>
 
