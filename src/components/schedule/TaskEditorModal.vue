@@ -15,7 +15,7 @@ import {
 } from 'reka-ui'
 import { Importance, type CalendarEvent, type Subtask } from '@/models/event'
 import {
-  defaultEventRange,
+  defaultEventRangeForDay,
   parseDateTimeLocal,
   toDateTimeLocalValue,
 } from '@/utils/datetime'
@@ -41,9 +41,11 @@ const props = withDefaults(
     mode?: 'create' | 'edit'
     event: CalendarEvent | null
     eventsForDay: CalendarEvent[]
+    targetDate?: Date
   }>(),
   {
     mode: 'create',
+    targetDate: () => new Date(),
   },
 )
 
@@ -183,7 +185,7 @@ function initialiseForm() {
     metaCreatedAt.value = event.createdAt
     metaTimezone.value = event.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   } else {
-    const { start, end } = defaultEventRange()
+    const { start, end } = defaultEventRangeForDay(props.targetDate ?? new Date())
     formState.id = undefined
     formState.title = ''
     formState.description = ''

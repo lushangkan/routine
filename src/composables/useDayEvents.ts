@@ -1,4 +1,4 @@
-import { ref, onMounted, onUnmounted, type Ref } from 'vue'
+import { isRef, onUnmounted, ref, watch, type Ref } from 'vue'
 import { calendarDb } from '@/db'
 import type { CalendarEvent } from '@/models/event'
 import { liveQuery } from 'dexie'
@@ -16,15 +16,25 @@ function getLocalDayRangeISO(d: Date) {
   return { startISO: startLocal.toISOString(), endISO: endLocal.toISOString() }
 }
 
-export function useDayEvents(targetDay: Date = new Date()): UseDayEventsResult {
+export function useDayEvents(targetDay: Ref<Date> | Date = new Date()): UseDayEventsResult {
+  const dayRef = (isRef(targetDay) ? targetDay : ref(targetDay)) as Ref<Date>
   const events = ref<CalendarEvent[]>([])
   const loading = ref(true)
   const error = ref<unknown | null>(null)
 
   let unsubscribe: (() => void) | undefined
 
-  onMounted(() => {
-    const { startISO, endISO } = getLocalDayRangeISO(targetDay)
+  function subscribeForDay(day: Date) {
+    if (unsubscribe) {
+      unsubscribe()
+      unsubscribe = undefined
+    }
+
+    events.value = []
+    loading.value = true
+    error.value = null
+
+    const { startISO, endISO } = getLocalDayRangeISO(day)
     const observable = liveQuery(async () => {
       return calendarDb
         .table('events')
@@ -46,7 +56,15 @@ export function useDayEvents(targetDay: Date = new Date()): UseDayEventsResult {
     })
 
     unsubscribe = () => sub.unsubscribe()
-  })
+  }
+
+  watch(
+    dayRef,
+    (day) => {
+      subscribeForDay(day)
+    },
+    { immediate: true },
+  )
 
   onUnmounted(() => {
     if (unsubscribe) unsubscribe()

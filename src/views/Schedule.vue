@@ -2,6 +2,7 @@
 defineOptions({ name: 'ScheduleView' })
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import ScheduleHeader from '../components/schedule/ScheduleHeader.vue'
+import ScheduleDatePicker from '../components/schedule/ScheduleDatePicker.vue'
 import TaskCard from '../components/schedule/TaskCard.vue'
 import TimeMarker from '../components/schedule/TimeMarker.vue'
 import FabAdd from '../components/common/FabAdd.vue'
@@ -12,10 +13,13 @@ import TaskEditorModal, {
 import { Importance, type CalendarEvent, type Subtask } from '../models/event'
 import { useDayEvents } from '@/composables/useDayEvents'
 import { addEvent, deleteEvent, updateEvent } from '@/db'
+import { addDays, isSameDay, startOfDay } from '@/utils/datetime'
 import { nanoid } from 'nanoid'
 
-const today = new Date()
-const { events: eventsRaw, loading } = useDayEvents(today)
+const today = startOfDay(new Date())
+const selectedDate = ref<Date>(startOfDay(new Date()))
+const datePickerOpen = ref(false)
+const { events: eventsRaw, loading } = useDayEvents(selectedDate)
 
 type UiEvent = {
   id: string
@@ -90,12 +94,42 @@ const items = computed<Item[]>(() => {
 })
 
 const dateLabel = computed(() => {
-  const d = today
+  const d = selectedDate.value
   const month = `${d.getMonth() + 1}`.padStart(2, '0')
   const day = `${d.getDate()}`.padStart(2, '0')
   const weekday = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][d.getDay()]
-  return `${month}/${day} ${weekday}`
+  const base = `${month}/${day} ${weekday}`
+  const diffDays = Math.round((startOfDay(d).getTime() - today.getTime()) / 86400000)
+  if (diffDays === 0) return `今天 · ${base}`
+  if (diffDays === 1) return `明天 · ${base}`
+  if (diffDays === -1) return `昨天 · ${base}`
+  return base
 })
+
+const emptyStateMessage = computed(() =>
+  isSameDay(selectedDate.value, today) ? '今天还没有日程' : '这一天还没有日程',
+)
+
+function setSelectedDate(date: Date) {
+  const normalized = startOfDay(date)
+  if (normalized.getTime() === selectedDate.value.getTime()) return
+  selectedDate.value = normalized
+}
+
+function handleDatePickerSelect(date: Date) {
+  setSelectedDate(date)
+  datePickerOpen.value = false
+}
+
+function goToPreviousDay() {
+  setSelectedDate(addDays(selectedDate.value, -1))
+  datePickerOpen.value = false
+}
+
+function goToNextDay() {
+  setSelectedDate(addDays(selectedDate.value, 1))
+  datePickerOpen.value = false
+}
 
 async function onToggleDone(id: string, value: boolean) {
   await updateEvent(id, { isDone: value, updatedAt: new Date().toISOString() })
@@ -253,6 +287,7 @@ function openEditor(mode: 'create' | 'edit', event: CalendarEvent | null = null)
 
 function handleFabClick() {
   closePopover()
+  datePickerOpen.value = false
   openEditor('create')
 }
 
@@ -293,6 +328,11 @@ async function handleEditorSubmit(payload: TaskEditorSubmitPayload) {
   }
 }
 
+watch(selectedDate, () => {
+  closePopover()
+  expandedEventIds.value = []
+})
+
 watch(editorOpen, (value) => {
   if (!value) {
     editingEvent.value = null
@@ -324,8 +364,21 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="relative mx-auto flex h-full max-w-[402px] flex-col items-center gap-6 px-[31px] py-10 overflow-y-auto">
-    <ScheduleHeader :date-label="dateLabel" />
+  <section
+    class="relative mx-auto flex h-full max-w-[420px] flex-col items-center gap-6 overflow-y-auto px-6 pb-28 pt-[calc(env(safe-area-inset-top,0px)+120px)]"
+  >
+    <ScheduleHeader
+      :date-label="dateLabel"
+      @open-date-picker="datePickerOpen = true"
+      @go-prev="goToPreviousDay"
+      @go-next="goToNextDay"
+    />
+
+    <ScheduleDatePicker
+      v-model:open="datePickerOpen"
+      :selected-date="selectedDate"
+      @select="handleDatePickerSelect"
+    />
 
     <div class="flex w-full flex-col items-center gap-2 py-2">
       <template v-if="loading">
@@ -336,7 +389,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="items.length === 0">
         <div class="w-full py-10 text-center text-neutral-500">
-          今天还没有日程
+          {{ emptyStateMessage }}
         </div>
       </template>
 
@@ -382,7 +435,7 @@ onBeforeUnmount(() => {
       </template>
     </div>
 
-    <div class="pointer-events-none fixed right-[31px] bottom-[85px]">
+    <div class="pointer-events-none fixed right-6 bottom-[calc(env(safe-area-inset-bottom,0px)+85px)]">
       <div class="pointer-events-auto">
         <FabAdd @click="handleFabClick" />
       </div>
@@ -402,6 +455,7 @@ onBeforeUnmount(() => {
     :mode="editorMode"
     :event="editingEvent"
     :events-for-day="eventsRaw"
+    :target-date="selectedDate"
     @update:open="editorOpen = $event"
     @submit="handleEditorSubmit"
   />
