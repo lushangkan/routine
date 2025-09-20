@@ -1,13 +1,18 @@
 <script setup lang="ts">
 defineOptions({ name: 'ScheduleView' })
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import ScheduleHeader from '../components/schedule/ScheduleHeader.vue'
 import TaskCard from '../components/schedule/TaskCard.vue'
 import TimeMarker from '../components/schedule/TimeMarker.vue'
 import FabAdd from '../components/common/FabAdd.vue'
+import TaskActionPopover from '../components/schedule/TaskActionPopover.vue'
+import TaskEditorModal, {
+  type TaskEditorSubmitPayload,
+} from '../components/schedule/TaskEditorModal.vue'
 import { Importance, type CalendarEvent } from '../models/event'
 import { useDayEvents } from '@/composables/useDayEvents'
-import { updateEvent } from '@/db'
+import { addEvent, deleteEvent, updateEvent } from '@/db'
+import { nanoid } from 'nanoid'
 
 const today = new Date()
 const { events: eventsRaw, loading } = useDayEvents(today)
@@ -19,6 +24,7 @@ type UiEvent = {
   end: Date
   importance: Importance
   isDone: boolean
+  raw: CalendarEvent
 }
 
 function diffMinutes(a: Date, b: Date) {
@@ -39,9 +45,20 @@ function formatLabel(d: Date) {
 
 const now = computed(() => new Date())
 
-type Item =
-  | { type: 'event'; event: UiEvent; isCurrent: boolean }
-  | { type: 'gap'; minutes: number; isCurrent: boolean; key: string }
+interface EventItem {
+  type: 'event'
+  event: UiEvent
+  isCurrent: boolean
+}
+
+interface GapItem {
+  type: 'gap'
+  minutes: number
+  isCurrent: boolean
+  key: string
+}
+
+type Item = EventItem | GapItem
 
 const items = computed<Item[]>(() => {
   const out: Item[] = []
@@ -52,6 +69,7 @@ const items = computed<Item[]>(() => {
     end: new Date(e.end),
     importance: e.importance,
     isDone: e.isDone,
+    raw: e,
   }))
   for (let i = 0; i < evts.length; i++) {
     const e = evts[i]
@@ -80,16 +98,162 @@ const dateLabel = computed(() => {
 async function onToggleDone(id: string, value: boolean) {
   await updateEvent(id, { isDone: value, updatedAt: new Date().toISOString() })
 }
+
+const editorOpen = ref(false)
+const editorMode = ref<'create' | 'edit'>('create')
+const editingEvent = ref<CalendarEvent | null>(null)
+
+const popoverOpen = ref(false)
+const popoverAnchor = shallowRef<HTMLElement | null>(null)
+const popoverEvent = ref<CalendarEvent | null>(null)
+
+const longPressTimer = ref<number | null>(null)
+const activePointerId = ref<number | null>(null)
+const LONG_PRESS_DELAY = 450
+
+function cancelLongPress() {
+  if (longPressTimer.value !== null) {
+    clearTimeout(longPressTimer.value)
+    longPressTimer.value = null
+  }
+  activePointerId.value = null
+}
+
+function handleEventPointerDown(event: CalendarEvent, pointerEvent: PointerEvent) {
+  if (pointerEvent.pointerType === 'mouse' && pointerEvent.button !== 0) return
+  cancelLongPress()
+  activePointerId.value = pointerEvent.pointerId
+  const target = pointerEvent.currentTarget as HTMLElement | null
+  if (!target) return
+  longPressTimer.value = window.setTimeout(() => {
+    openPopover(event, target)
+  }, LONG_PRESS_DELAY)
+}
+
+function handleEventPointerUp(pointerEvent: PointerEvent) {
+  if (activePointerId.value !== null && pointerEvent.pointerId !== activePointerId.value) return
+  cancelLongPress()
+}
+
+function handleEventPointerLeave(pointerEvent: PointerEvent) {
+  if (activePointerId.value !== null && pointerEvent.pointerId !== activePointerId.value) return
+  cancelLongPress()
+}
+
+function handleEventPointerCancel() {
+  cancelLongPress()
+}
+
+function openPopover(event: CalendarEvent, anchor: HTMLElement) {
+  cancelLongPress()
+  popoverEvent.value = event
+  popoverAnchor.value = anchor
+  popoverOpen.value = true
+}
+
+function closePopover() {
+  popoverOpen.value = false
+  popoverAnchor.value = null
+  popoverEvent.value = null
+}
+
+function handlePopoverClose() {
+  closePopover()
+}
+
+function handlePopoverEdit() {
+  if (!popoverEvent.value) return
+  const event = popoverEvent.value
+  closePopover()
+  openEditor('edit', event)
+}
+
+async function handlePopoverDelete() {
+  if (!popoverEvent.value) return
+  const id = popoverEvent.value.id
+  try {
+    await deleteEvent(id)
+  } catch (error) {
+    console.error('[schedule] 删除失败', error)
+  } finally {
+    closePopover()
+  }
+}
+
+function openEditor(mode: 'create' | 'edit', event: CalendarEvent | null = null) {
+  editorMode.value = mode
+  editingEvent.value = event
+  editorOpen.value = true
+}
+
+function handleFabClick() {
+  closePopover()
+  openEditor('create')
+}
+
+async function handleEditorSubmit(payload: TaskEditorSubmitPayload) {
+  try {
+    if (editorMode.value === 'edit' && payload.id) {
+      await updateEvent(payload.id, {
+        title: payload.title,
+        description: payload.description,
+        start: payload.start,
+        end: payload.end,
+        importance: payload.importance,
+        isDone: payload.isDone,
+        subtasks: payload.subtasks,
+        updatedAt: payload.updatedAt,
+        timezone: payload.timezone,
+      })
+    } else {
+      const id = payload.id ?? nanoid()
+      const eventToAdd: CalendarEvent = {
+        id,
+        title: payload.title,
+        description: payload.description,
+        start: payload.start,
+        end: payload.end,
+        importance: payload.importance,
+        isDone: payload.isDone,
+        subtasks: payload.subtasks,
+        createdAt: payload.createdAt,
+        updatedAt: payload.updatedAt,
+        timezone: payload.timezone,
+      }
+      await addEvent(eventToAdd)
+    }
+    editorOpen.value = false
+  } catch (error) {
+    console.error('[schedule] 保存失败', error)
+  }
+}
+
+watch(editorOpen, (value) => {
+  if (!value) {
+    editingEvent.value = null
+  }
+})
+
+watch(
+  eventsRaw,
+  (list) => {
+    if (popoverEvent.value && !list.some((evt) => evt.id === popoverEvent.value?.id)) {
+      closePopover()
+    }
+  },
+  { deep: true },
+)
+
+onBeforeUnmount(() => {
+  cancelLongPress()
+})
 </script>
 
 <template>
   <section class="relative mx-auto flex h-full max-w-[402px] flex-col items-center gap-6 px-[31px] py-10 overflow-y-auto">
-  <ScheduleHeader :date-label="dateLabel" />
+    <ScheduleHeader :date-label="dateLabel" />
 
     <div class="flex w-full flex-col items-center gap-2 py-2">
-      <!-- Optional current window background stripe (per-item highlight is already applied) -->
-
-      <!-- First block sample: time indicator + card -->
       <template v-if="loading">
         <div class="w-full py-10 text-center text-neutral-500">
           加载中…
@@ -104,7 +268,6 @@ async function onToggleDone(id: string, value: boolean) {
 
       <template v-else>
         <template v-for="it in items" :key="it.type === 'event' ? it.event.id : it.key">
-          <!-- Event row (time label + card) wrapped with row-level highlight -->
           <div v-if="it.type === 'event'" class="w-full">
             <div :class="['rounded-md', it.isCurrent ? 'bg-neutral-100' : '']">
               <div class="flex items-center gap-2 px-[2px] pt-2">
@@ -112,7 +275,14 @@ async function onToggleDone(id: string, value: boolean) {
                   {{ formatLabel(it.event.start) }}
                 </div>
               </div>
-              <div class="px-0 py-2">
+              <div
+                class="px-0 py-2"
+                @pointerdown="handleEventPointerDown(it.event.raw, $event)"
+                @pointerup="handleEventPointerUp($event)"
+                @pointerleave="handleEventPointerLeave($event)"
+                @pointercancel="handleEventPointerCancel"
+                @contextmenu.prevent
+              >
                 <TaskCard
                   :title="it.event.title"
                   :time-label="formatRange(it.event.start, it.event.end)"
@@ -125,7 +295,6 @@ async function onToggleDone(id: string, value: boolean) {
             </div>
           </div>
 
-          <!-- Gap row wrapped with row-level highlight -->
           <div v-else class="w-full">
             <div :class="['rounded-md', it.isCurrent ? 'bg-neutral-100' : '']">
               <TimeMarker :minutes="it.minutes" />
@@ -135,13 +304,29 @@ async function onToggleDone(id: string, value: boolean) {
       </template>
     </div>
 
-    <!-- FAB -->
     <div class="pointer-events-none fixed right-[31px] bottom-[32px]">
       <div class="pointer-events-auto">
-        <FabAdd />
+        <FabAdd @click="handleFabClick" />
       </div>
     </div>
   </section>
+
+  <TaskActionPopover
+    :open="popoverOpen"
+    :anchor="popoverAnchor"
+    @close="handlePopoverClose"
+    @edit="handlePopoverEdit"
+    @delete="handlePopoverDelete"
+  />
+
+  <TaskEditorModal
+    :open="editorOpen"
+    :mode="editorMode"
+    :event="editingEvent"
+    :events-for-day="eventsRaw"
+    @update:open="editorOpen = $event"
+    @submit="handleEditorSubmit"
+  />
 </template>
 
 <style scoped></style>
