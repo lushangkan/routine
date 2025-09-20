@@ -11,6 +11,8 @@ import TaskEditorModal, {
 } from '../components/schedule/TaskEditorModal.vue'
 import { Importance, type CalendarEvent, type Subtask } from '../models/event'
 import { useDayEvents } from '@/composables/useDayEvents'
+import { toast } from '@/composables/useToast'
+import { getErrorMessage } from '@/utils/error'
 import { addEvent, deleteEvent, updateEvent } from '@/db'
 import { nanoid } from 'nanoid'
 import ScheduleDatePicker from '@/components/schedule/ScheduleDatePicker.vue'
@@ -117,7 +119,12 @@ function handleDateSelect(value: Date) {
 }
 
 async function onToggleDone(id: string, value: boolean) {
-  await updateEvent(id, { isDone: value, updatedAt: new Date().toISOString() })
+  try {
+    await updateEvent(id, { isDone: value, updatedAt: new Date().toISOString() })
+  } catch (error) {
+    console.error('[schedule] 状态更新失败', error)
+    toast.error('状态更新失败', { description: getErrorMessage(error) })
+  }
 }
 
 const editorOpen = ref(false)
@@ -238,6 +245,7 @@ async function handleSubtaskToggle(eventId: string, payload: { id: string; done:
     })
   } catch (error) {
     console.error('[schedule] 子任务更新失败', error)
+    toast.error('子任务更新失败', { description: getErrorMessage(error) })
   }
 }
 
@@ -257,8 +265,10 @@ async function handlePopoverDelete() {
   const id = popoverEvent.value.id
   try {
     await deleteEvent(id)
+    toast.success('日程已删除', { description: '该任务已被移除。' })
   } catch (error) {
     console.error('[schedule] 删除失败', error)
+    toast.error('删除失败', { description: getErrorMessage(error) })
   } finally {
     closePopover()
   }
@@ -289,6 +299,7 @@ async function handleEditorSubmit(payload: TaskEditorSubmitPayload) {
         updatedAt: payload.updatedAt,
         timezone: payload.timezone,
       })
+      toast.success('日程已更新', { description: '修改已保存。' })
     } else {
       const id = payload.id ?? nanoid()
       const eventToAdd: CalendarEvent = {
@@ -305,10 +316,12 @@ async function handleEditorSubmit(payload: TaskEditorSubmitPayload) {
         timezone: payload.timezone,
       }
       await addEvent(eventToAdd)
+      toast.success('已添加日程', { description: '新任务已保存。' })
     }
     editorOpen.value = false
   } catch (error) {
     console.error('[schedule] 保存失败', error)
+    toast.error('保存失败', { description: getErrorMessage(error) })
   }
 }
 

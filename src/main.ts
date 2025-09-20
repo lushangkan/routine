@@ -6,16 +6,33 @@ import router from './router'
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 
 import './assets/styles/main.css'
+import { toast } from '@/composables/useToast'
+import { getErrorMessage } from '@/utils/error'
 import { seedDemoEvents, clearTodayEvents } from './seed'
 
 declare global {
   interface Window {
     seedDemoEvents?: typeof seedDemoEvents
     clearTodayEvents?: typeof clearTodayEvents
+    __routineUnhandledRejectionHandler?: boolean
   }
 }
 
 const app = createApp(App)
+
+app.config.errorHandler = (err, instance, info) => {
+  console.error('[app] 捕获到错误', info, err)
+  toast.error('出现错误', { description: getErrorMessage(err) })
+}
+
+if (typeof window !== 'undefined' && !window.__routineUnhandledRejectionHandler) {
+  window.addEventListener('unhandledrejection', (event) => {
+    console.error('[app] 未处理的 Promise 拒绝', event.reason)
+    toast.error('出现错误', { description: getErrorMessage(event.reason) })
+  })
+  window.__routineUnhandledRejectionHandler = true
+}
+
 const pinia = createPinia()
 
 pinia.use(piniaPluginPersistedstate)
