@@ -9,7 +9,7 @@ import TaskActionPopover from '../components/schedule/TaskActionPopover.vue'
 import TaskEditorModal, {
   type TaskEditorSubmitPayload,
 } from '../components/schedule/TaskEditorModal.vue'
-import { Importance, type CalendarEvent } from '../models/event'
+import { Importance, type CalendarEvent, type Subtask } from '../models/event'
 import { useDayEvents } from '@/composables/useDayEvents'
 import { addEvent, deleteEvent, updateEvent } from '@/db'
 import { nanoid } from 'nanoid'
@@ -24,6 +24,7 @@ type UiEvent = {
   end: Date
   importance: Importance
   isDone: boolean
+  subtasks: Subtask[]
   raw: CalendarEvent
 }
 
@@ -69,6 +70,7 @@ const items = computed<Item[]>(() => {
     end: new Date(e.end),
     importance: e.importance,
     isDone: e.isDone,
+    subtasks: e.subtasks ?? [],
     raw: e,
   }))
   for (let i = 0; i < evts.length; i++) {
@@ -107,8 +109,11 @@ const popoverOpen = ref(false)
 const popoverAnchor = shallowRef<HTMLElement | null>(null)
 const popoverEvent = ref<CalendarEvent | null>(null)
 
+const expandedEventIds = ref<string[]>([])
+
 const longPressTimer = ref<number | null>(null)
 const activePointerId = ref<number | null>(null)
+const longPressTriggered = ref(false)
 const LONG_PRESS_DELAY = 450
 
 function cancelLongPress() {
@@ -121,6 +126,7 @@ function cancelLongPress() {
 
 function handleEventPointerDown(event: CalendarEvent, pointerEvent: PointerEvent) {
   if (pointerEvent.pointerType === 'mouse' && pointerEvent.button !== 0) return
+  longPressTriggered.value = false
   cancelLongPress()
   activePointerId.value = pointerEvent.pointerId
   const target = pointerEvent.currentTarget as HTMLElement | null
@@ -133,6 +139,11 @@ function handleEventPointerDown(event: CalendarEvent, pointerEvent: PointerEvent
 function handleEventPointerUp(pointerEvent: PointerEvent) {
   if (activePointerId.value !== null && pointerEvent.pointerId !== activePointerId.value) return
   cancelLongPress()
+  if (longPressTriggered.value) {
+    window.setTimeout(() => {
+      longPressTriggered.value = false
+    })
+  }
 }
 
 function handleEventPointerLeave(pointerEvent: PointerEvent) {
@@ -142,10 +153,16 @@ function handleEventPointerLeave(pointerEvent: PointerEvent) {
 
 function handleEventPointerCancel() {
   cancelLongPress()
+  if (longPressTriggered.value) {
+    window.setTimeout(() => {
+      longPressTriggered.value = false
+    })
+  }
 }
 
 function openPopover(event: CalendarEvent, anchor: HTMLElement) {
   cancelLongPress()
+  longPressTriggered.value = true
   popoverEvent.value = event
   popoverAnchor.value = anchor
   popoverOpen.value = true
@@ -155,6 +172,44 @@ function closePopover() {
   popoverOpen.value = false
   popoverAnchor.value = null
   popoverEvent.value = null
+}
+
+function isEventExpanded(id: string) {
+  return expandedEventIds.value.includes(id)
+}
+
+function toggleEventExpanded(id: string) {
+  if (isEventExpanded(id)) {
+    expandedEventIds.value = expandedEventIds.value.filter((item) => item !== id)
+  } else {
+    expandedEventIds.value = [...expandedEventIds.value, id]
+  }
+}
+
+function handleEventToggleExpand(eventId: string) {
+  if (longPressTriggered.value) {
+    longPressTriggered.value = false
+    return
+  }
+  toggleEventExpanded(eventId)
+}
+
+async function handleSubtaskToggle(eventId: string, payload: { id: string; done: boolean }) {
+  const event = eventsRaw.value.find((item) => item.id === eventId)
+  if (!event || !event.subtasks) return
+
+  const updatedSubtasks = event.subtasks.map((subtask) =>
+    subtask.id === payload.id ? { ...subtask, done: payload.done } : subtask,
+  )
+
+  try {
+    await updateEvent(eventId, {
+      subtasks: updatedSubtasks,
+      updatedAt: new Date().toISOString(),
+    })
+  } catch (error) {
+    console.error('[schedule] 子任务更新失败', error)
+  }
 }
 
 function handlePopoverClose() {
@@ -240,6 +295,15 @@ watch(
     if (popoverEvent.value && !list.some((evt) => evt.id === popoverEvent.value?.id)) {
       closePopover()
     }
+
+    const validIds = new Set(
+      list
+        .filter((evt) => (evt.subtasks?.length ?? 0) > 0)
+        .map((evt) => evt.id),
+    )
+    if (expandedEventIds.value.some((id) => !validIds.has(id))) {
+      expandedEventIds.value = expandedEventIds.value.filter((id) => validIds.has(id))
+    }
   },
   { deep: true },
 )
@@ -290,6 +354,10 @@ onBeforeUnmount(() => {
                   :is-done="it.event.isDone"
                   @update:is-done="onToggleDone(it.event.id, $event)"
                   :is-current="it.isCurrent"
+                  :subtasks="it.event.subtasks"
+                  :is-expanded="isEventExpanded(it.event.id)"
+                  @toggle-expand="handleEventToggleExpand(it.event.id)"
+                  @toggle-subtask="handleSubtaskToggle(it.event.id, $event)"
                 />
               </div>
             </div>
