@@ -14,10 +14,10 @@ function handleClick() {
 </script>
 
 <template>
-  <header class="fixed top-0 z-30 flex w-full justify-center px-[24px] py-4 backdrop-blur-sm">
+  <header class="fixed top-0 z-30 flex w-full justify-between px-[24px] py-4">
     <button
       type="button"
-      class="flex w-full max-w-[402px] items-center justify-between rounded-full border border-neutral-200 bg-white/80 px-4 py-2 text-left shadow-sm"
+      class="flex backdrop-blur-sm max-w-[402px] items-center justify-between rounded-full border border-neutral-200 bg-white/80 px-4 py-2 text-left shadow-sm"
       @click="handleClick"
     >
       <span class="flex items-center gap-2">

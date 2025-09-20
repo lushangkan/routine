@@ -113,7 +113,7 @@ function handleToday() {
     <div v-if="open" class="fixed inset-0 z-40 flex justify-center px-4">
       <div class="absolute inset-0 bg-black/20" @click="closePicker" />
       <div
-        class="relative mt-[76px] w-full max-w-[402px] rounded-3xl border border-neutral-200 bg-white px-4 pb-4 pt-3 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
+        class="h-fit relative mt-[76px] w-full max-w-[402px] rounded-3xl border border-neutral-200 bg-white px-4 pb-4 pt-3 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
       >
         <header class="flex items-center justify-between pb-3">
           <button

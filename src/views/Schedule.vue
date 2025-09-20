@@ -350,7 +350,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="relative mx-auto flex h-full max-w-[402px] flex-col items-center gap-6 overflow-y-auto px-[31px] pb-24 pt-[120px]"
+    class="relative mx-auto flex h-full max-w-[402px] flex-col items-center gap-6 overflow-y-auto px-[31px] pb-24 pt-16"
   >
     <ScheduleHeader
       :date-label="dateLabel"
