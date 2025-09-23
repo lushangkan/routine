@@ -70,16 +70,12 @@ function handleSubtaskToggle(id: string, done: boolean) {
         hasSubtasks ? 'cursor-pointer select-none' : 'cursor-default',
         props.isCurrent ? 'bg-neutral-50' : 'bg-white',
         hasSubtasks && props.isExpanded ? 'rounded-b-none border-b-0' : '',
-      ]"
-      @click="handleCardClick"
-    >
-      <div
-        class="flex w-6 shrink-0 items-center justify-center text-neutral-400 transition-transform duration-200"
+      ]" @click="handleCardClick">
+      <div class="flex w-6 shrink-0 items-center justify-center text-neutral-400 transition-transform duration-200"
         :class="[
           hasSubtasks ? 'opacity-100' : 'opacity-0',
           props.isExpanded ? 'rotate-180 text-neutral-600' : '',
-        ]"
-      >
+        ]">
         <ChevronDown v-if="hasSubtasks" :size="16" />
       </div>
 
@@ -95,27 +91,16 @@ function handleSubtaskToggle(id: string, done: boolean) {
       <DoneCheckbox v-model:checked="isDoneProxy" />
     </div>
 
-    <div
-      v-if="hasSubtasks && props.isExpanded"
-      class="relative -mt-[1px] overflow-hidden rounded-b-[15px] border border-neutral-200 border-t-0 bg-neutral-100"
-    >
+    <div v-if="hasSubtasks && props.isExpanded"
+      class="relative -mt-[1px] overflow-hidden rounded-b-[15px] border border-neutral-200 border-t-0 bg-neutral-100">
       <div class="flex gap-2.5 px-2.5 py-3">
         <div class="w-6 shrink-0" aria-hidden="true"></div>
         <ul class="flex flex-1 flex-col gap-2">
-          <li
-            v-for="subtask in subtasks"
-            :key="subtask.id"
-            class="flex items-center gap-3 rounded-lg px-2 py-2"
-          >
-            <DoneCheckbox
-              :checked="subtask.done"
-              @update:checked="handleSubtaskToggle(subtask.id, $event)"
-              :class="['shrink-0', subtask.done ? 'opacity-60' : 'opacity-100']"
-            />
-            <span
-              class="text-[13px] leading-[1.35] text-neutral-700 transition-colors"
-              :class="subtask.done ? 'text-neutral-400 line-through' : ''"
-            >
+          <li v-for="subtask in subtasks" :key="subtask.id" class="flex items-center gap-3 rounded-lg px-2 py-2">
+            <DoneCheckbox :checked="subtask.done" @update:checked="handleSubtaskToggle(subtask.id, $event)"
+              :class="['shrink-0', subtask.done ? 'opacity-60' : 'opacity-100']" />
+            <span class="text-[13px] leading-[1.35] text-neutral-700 transition-colors"
+              :class="subtask.done ? 'text-neutral-400 line-through' : ''">
               {{ subtask.title }}
             </span>
           </li>
@@ -123,11 +108,8 @@ function handleSubtaskToggle(id: string, done: boolean) {
       </div>
     </div>
 
-    <div
-      v-if="showImportanceBar"
-      class="pointer-events-none absolute left-0 top-0 h-full w-[14px] rounded-l-[15px]"
-      :class="importanceColorClass"
-    />
+    <div v-if="showImportanceBar" class="pointer-events-none absolute left-0 top-0 h-full w-[14px] rounded-l-[15px]"
+      :class="importanceColorClass" />
   </article>
 </template>
 
