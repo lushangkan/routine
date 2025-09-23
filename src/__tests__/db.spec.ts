@@ -21,6 +21,7 @@ function makeEvent(partial?: Partial<CalendarEvent>): CalendarEvent {
     start: start.toISOString(),
     end: end.toISOString(),
     importance: 1,
+    difficulty: 1,
     isDone: false,
     subtasks: [],
     createdAt: now.toISOString(),
@@ -47,7 +48,11 @@ describe('DB: add/update/delete/list', () => {
 
     // 更新标题和完成状态
     const newTitle = 'Updated Title'
-    const affected = await updateEvent(e.id, { title: newTitle, isDone: true, updatedAt: new Date().toISOString() })
+    const affected = await updateEvent(e.id, {
+      title: newTitle,
+      isDone: true,
+      updatedAt: new Date().toISOString(),
+    })
     expect(affected).toBe(1)
 
     const loaded = await calendarDb.table('events').get(e.id)
@@ -139,4 +144,3 @@ describe('DB: add/update/delete/list', () => {
     }
   })
 })
-

@@ -1,4 +1,4 @@
-import { Importance, type CalendarEvent, type Subtask } from '@/models/event'
+import { Difficulty, Importance, type CalendarEvent, type Subtask } from '@/models/event'
 import { addEvent, calendarDb } from '@/db'
 import { faker } from '@faker-js/faker'
 
@@ -44,6 +44,12 @@ export async function seedDemoEvents(count = 5) {
         Importance.Normal,
         Importance.Medium,
         Importance.High,
+      ]),
+      difficulty: faker.helpers.arrayElement([
+        Difficulty.Easy,
+        Difficulty.Normal,
+        Difficulty.Hard,
+        Difficulty.Extreme,
       ]),
       isDone: Math.random() < 0.3,
       subtasks: makeSubtasks(),

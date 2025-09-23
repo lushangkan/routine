@@ -13,7 +13,7 @@ import {
   SwitchRoot,
   SwitchThumb,
 } from 'reka-ui'
-import { Importance, type CalendarEvent, type Subtask } from '@/models/event'
+import { Difficulty, Importance, type CalendarEvent, type Subtask } from '@/models/event'
 import {
   defaultEventRange,
   parseDateTimeLocal,
@@ -28,6 +28,7 @@ export interface TaskEditorSubmitPayload {
   start: string
   end: string
   importance: Importance
+  difficulty: Difficulty
   isDone: boolean
   subtasks?: Subtask[]
   createdAt: string
@@ -60,6 +61,7 @@ interface FormState {
   startLocal: string
   endLocal: string
   importance: Importance
+  difficulty: Difficulty
   isDone: boolean
   subtasks: Subtask[]
 }
@@ -71,6 +73,7 @@ const formState = reactive<FormState>({
   startLocal: '',
   endLocal: '',
   importance: Importance.Normal,
+  difficulty: Difficulty.Normal,
   isDone: false,
   subtasks: [],
 })
@@ -105,6 +108,13 @@ const importanceModel = computed({
   get: () => String(formState.importance),
   set: (val: string) => {
     formState.importance = Number(val) as Importance
+  },
+})
+
+const difficultyModel = computed({
+  get: () => String(formState.difficulty),
+  set: (val: string) => {
+    formState.difficulty = Number(val) as Difficulty
   },
 })
 
@@ -179,6 +189,7 @@ function initialiseForm() {
     formState.startLocal = toDateTimeLocalValue(new Date(event.start))
     formState.endLocal = toDateTimeLocalValue(new Date(event.end))
     formState.importance = event.importance
+    formState.difficulty = event.difficulty ?? Difficulty.Normal
     formState.isDone = event.isDone
     formState.subtasks = event.subtasks ? event.subtasks.map((item) => ({ ...item })) : []
     metaCreatedAt.value = event.createdAt
@@ -191,6 +202,7 @@ function initialiseForm() {
     formState.startLocal = toDateTimeLocalValue(start)
     formState.endLocal = toDateTimeLocalValue(end)
     formState.importance = Importance.Normal
+    formState.difficulty = Difficulty.Normal
     formState.isDone = false
     formState.subtasks = []
     metaCreatedAt.value = new Date().toISOString()
@@ -255,6 +267,7 @@ function handleSubmit() {
     start: startDate.value.toISOString(),
     end: endDate.value.toISOString(),
     importance: formState.importance,
+    difficulty: formState.difficulty,
     isDone: formState.isDone,
     subtasks: sanitiseSubtasks(),
     createdAt: formState.id ? metaCreatedAt.value : nowISO,
@@ -355,6 +368,29 @@ const saveDisabled = computed(
                   { label: '较低', value: Importance.Low },
                   { label: '较高', value: Importance.Medium },
                   { label: '最高', value: Importance.High },
+                ]"
+                :key="option.value"
+                :value="String(option.value)"
+                class="rounded-xl border border-neutral-300 px-3 py-2 text-left text-[13px] text-neutral-700 transition data-[state=checked]:border-neutral-900 data-[state=checked]:bg-neutral-900 data-[state=checked]:text-white"
+              >
+                <span>{{ option.label }}</span>
+              </RadioGroupItem>
+            </RadioGroupRoot>
+          </div>
+
+          <div class="flex flex-col gap-3">
+            <Label class="text-[13px] font-medium text-neutral-700">难度</Label>
+            <RadioGroupRoot
+              v-model="difficultyModel"
+              class="grid grid-cols-2 gap-2"
+              aria-label="难度选择"
+            >
+              <RadioGroupItem
+                v-for="option in [
+                  { label: '容易', value: Difficulty.Easy },
+                  { label: '普通', value: Difficulty.Normal },
+                  { label: '困难', value: Difficulty.Hard },
+                  { label: '极限', value: Difficulty.Extreme },
                 ]"
                 :key="option.value"
                 :value="String(option.value)"

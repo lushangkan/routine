@@ -9,7 +9,7 @@ import TaskActionPopover from '../components/schedule/TaskActionPopover.vue'
 import TaskEditorModal, {
   type TaskEditorSubmitPayload,
 } from '../components/schedule/TaskEditorModal.vue'
-import { Importance, type CalendarEvent, type Subtask } from '../models/event'
+import { Difficulty, Importance, type CalendarEvent, type Subtask } from '../models/event'
 import { useDayEvents } from '@/composables/useDayEvents'
 import { toast } from '@/composables/useToast'
 import { getErrorMessage } from '@/utils/error'
@@ -31,6 +31,7 @@ type UiEvent = {
   start: Date
   end: Date
   importance: Importance
+  difficulty: Difficulty
   isDone: boolean
   subtasks: Subtask[]
   raw: CalendarEvent
@@ -77,6 +78,7 @@ const items = computed<Item[]>(() => {
     start: new Date(e.start),
     end: new Date(e.end),
     importance: e.importance,
+    difficulty: e.difficulty ?? Difficulty.Normal,
     isDone: e.isDone,
     subtasks: e.subtasks ?? [],
     raw: e,
@@ -294,6 +296,7 @@ async function handleEditorSubmit(payload: TaskEditorSubmitPayload) {
         start: payload.start,
         end: payload.end,
         importance: payload.importance,
+        difficulty: payload.difficulty ?? Difficulty.Normal,
         isDone: payload.isDone,
         subtasks: payload.subtasks,
         updatedAt: payload.updatedAt,
@@ -309,6 +312,7 @@ async function handleEditorSubmit(payload: TaskEditorSubmitPayload) {
         start: payload.start,
         end: payload.end,
         importance: payload.importance,
+        difficulty: payload.difficulty ?? Difficulty.Normal,
         isDone: payload.isDone,
         subtasks: payload.subtasks,
         createdAt: payload.createdAt,
