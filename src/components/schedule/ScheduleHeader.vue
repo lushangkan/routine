@@ -3,14 +3,31 @@ import { CalendarDays, ChevronDown } from 'lucide-vue-next'
 import EnergyPill from './EnergyPill.vue'
 
 const props = withDefaults(
-  defineProps<{ dateLabel?: string; pickerOpen?: boolean }>(),
-  { dateLabel: '04/09 星期四', pickerOpen: false },
+  defineProps<{ 
+    dateLabel?: string; 
+    pickerOpen?: boolean; 
+    energyPercent?: number; 
+    minReservePercent?: number 
+  }>(),
+  { 
+    dateLabel: '04/09 星期四', 
+    pickerOpen: false, 
+    energyPercent: 100, 
+    minReservePercent: 20 
+  },
 )
 
-const emit = defineEmits<{ (e: 'toggle-date-picker'): void }>()
+const emit = defineEmits<{ 
+  (e: 'toggle-date-picker'): void;
+  (e: 'edit-energy'): void;
+}>()
 
 function handleClick() {
   emit('toggle-date-picker')
+}
+
+function handleEnergyEdit() {
+  emit('edit-energy')
 }
 </script>
 
@@ -26,7 +43,12 @@ function handleClick() {
       <ChevronDown :size="18"
         :class="['text-neutral-700 transition-transform duration-200', props.pickerOpen ? 'rotate-180' : '']" />
     </button>
-    <energy-pill class="md:block" :percent="75" />
+    <energy-pill 
+      class="md:block" 
+      :percent="energyPercent" 
+      :min_reserve="minReservePercent"
+      @edit="handleEnergyEdit"
+    />
   </header>
 </template>
 

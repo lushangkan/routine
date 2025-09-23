@@ -11,11 +11,14 @@ import TaskEditorModal, {
 } from '../components/schedule/TaskEditorModal.vue'
 import { Difficulty, Importance, type CalendarEvent, type Subtask } from '../models/event'
 import { useDayEvents } from '@/composables/useDayEvents'
+import { useDayEnergy } from '@/composables/useDayEnergy'
 import { toast } from '@/composables/useToast'
 import { getErrorMessage } from '@/utils/error'
-import { addEvent, deleteEvent, updateEvent } from '@/db'
+import { addEvent, deleteEvent, updateEvent, upsertDayByDate } from '@/db'
+import { useSettingStore } from '@/stores/setting'
 import { nanoid } from 'nanoid'
 import ScheduleDatePicker from '@/components/schedule/ScheduleDatePicker.vue'
+import NumericEditorModal from '@/components/settings/NumericEditorModal.vue'
 
 function startOfDay(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0)
@@ -24,6 +27,15 @@ function startOfDay(date: Date) {
 const selectedDate = ref(startOfDay(new Date()))
 const datePickerOpen = ref(false)
 const { events: eventsRaw, loading } = useDayEvents(selectedDate)
+
+// Energy related state and composables
+const { record: dayRecord } = useDayEnergy(selectedDate)
+const settingStore = useSettingStore()
+const energyEditorOpen = ref(false)
+
+// Computed properties for energy
+const energyPercent = computed(() => dayRecord.value?.day_energy ?? 100)
+const minReservePercent = computed(() => settingStore.minReservePercent)
 
 type UiEvent = {
   id: string
@@ -118,6 +130,20 @@ function handleDatePickerOpenChange(value: boolean) {
 function handleDateSelect(value: Date) {
   selectedDate.value = startOfDay(value)
   datePickerOpen.value = false
+}
+
+function handleEnergyEdit() {
+  energyEditorOpen.value = true
+}
+
+async function handleEnergySubmit(value: number) {
+  try {
+    await upsertDayByDate(selectedDate.value, value)
+    toast.success('能量更新成功')
+  } catch (error) {
+    console.error('[schedule] 能量更新失败', error)
+    toast.error('能量更新失败', { description: getErrorMessage(error) })
+  }
 }
 
 async function onToggleDone(id: string, value: boolean) {
@@ -372,7 +398,10 @@ onBeforeUnmount(() => {
     <ScheduleHeader
       :date-label="dateLabel"
       :picker-open="datePickerOpen"
+      :energy-percent="energyPercent"
+      :min-reserve-percent="minReservePercent"
       @toggle-date-picker="handleToggleDatePicker"
+      @edit-energy="handleEnergyEdit"
     />
     <ScheduleDatePicker
       :open="datePickerOpen"
@@ -459,6 +488,20 @@ onBeforeUnmount(() => {
     :default-day="selectedDate"
     @update:open="editorOpen = $event"
     @submit="handleEditorSubmit"
+  />
+
+  <NumericEditorModal
+    :open="energyEditorOpen"
+    title="编辑今日能量"
+    :value="energyPercent"
+    :min="0"
+    :max="100"
+    :step="1"
+    :decimals="0"
+    unit-suffix="%"
+    :presets="[0, 20, 50, 80, 100]"
+    @update:open="energyEditorOpen = $event"
+    @submit="handleEnergySubmit"
   />
 </template>
 
