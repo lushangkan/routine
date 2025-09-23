@@ -1,28 +1,32 @@
 <script setup lang="ts">
+import { SquarePen } from 'lucide-vue-next';
 import { computed } from 'vue'
 
-const props = withDefaults(defineProps<{ percent?: number }>(), {
+const props = withDefaults(defineProps<{ percent?: number, min_reserve?: number }>(), {
   percent: 50,
+  min_reserve: 20,
 })
 
 // Background gradient split at `percent`.
 const gradientStyle = computed(() => ({
-  background: `linear-gradient(90deg, #000 0%, #000 ${props.percent}%, #fff ${props.percent}%, #fff 100%)`,
+  background: `linear-gradient(90deg, #BA1A1A 0%, #BA1A1A ${props.min_reserve}%, #000 ${props.min_reserve}%, #000 ${props.percent}%, #fff ${props.percent}%, #fff 100%)`,
 }))
 
 const label = computed(() => `剩余能量 ${props.percent}%`)
 </script>
 
 <template>
-  <div class="relative h-[23.61px] w-[172.03px] overflow-hidden rounded-[10px] border-2 border-black"
+  <div
+    class="flex-1 relative flex justify-center items-center backdrop-blur-sm shadow-md h-auto my-0.5 w-42 overflow-hidden rounded-full outline-1 outline-black/30"
     :style="gradientStyle">
-    <div class="absolute inset-0 grid place-items-center">
-      <span class="absolute text-[12px] font-semibold text-white" style="mix-blend-mode: difference;">
-        <span>{{ label }}</span>
-      </span>
-
-    </div>
+    <span class="text-[12px] font-semibold text-white text-center mix-blend-difference">
+      {{ label }}
+    </span>
   </div>
+  <button
+    class="text-black p-2 backdrop-blur-sm shadow-sm rounded-full border border-black/20 h-auto flex justify-center items-center shrink-0 grow-0">
+    <SquarePen class="w-4 h-4 stroke-2" />
+  </button>
 </template>
 
 <style scoped></style>
