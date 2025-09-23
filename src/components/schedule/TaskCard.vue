@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ChevronDown } from 'lucide-vue-next'
-import { Importance, type Subtask } from '../../models/event'
+import { Difficulty, Importance, type Subtask } from '../../models/event'
 import DoneCheckbox from './DoneCheckbox.vue'
 
 const props = withDefaults(
@@ -13,12 +13,16 @@ const props = withDefaults(
     isCurrent?: boolean
     subtasks?: Subtask[]
     isExpanded?: boolean
+    costPct?: number
+    difficulty?: Difficulty
   }>(),
   {
     importance: Importance.Normal,
     isDone: false,
     isCurrent: false,
     isExpanded: false,
+    costPct: 0,
+    difficulty: Difficulty.Normal,
   }
 )
 
@@ -51,6 +55,27 @@ const isDoneProxy = computed({
 
 const subtasks = computed(() => props.subtasks ?? [])
 const hasSubtasks = computed(() => subtasks.value.length > 0)
+
+// 精力消耗显示和颜色
+const costDisplay = computed(() => {
+  const cost = Math.max(1, Math.round(props.costPct))
+  return `消耗${cost}%`
+})
+
+const difficultyColorClass = computed(() => {
+  switch (props.difficulty) {
+    case Difficulty.Easy:
+      return 'text-neutral-400'
+    case Difficulty.Normal:
+      return 'text-black'
+    case Difficulty.Hard:
+      return 'text-orange-600'
+    case Difficulty.Extreme:
+      return 'text-red-800'
+    default:
+      return 'text-black'
+  }
+})
 
 function handleCardClick() {
   if (!hasSubtasks.value) return
@@ -85,6 +110,7 @@ function handleSubtaskToggle(id: string, done: boolean) {
         </div>
         <div class="flex items-center gap-3 py-2 text-[12px] leading-[1.326] text-black/80">
           <span>{{ props.timeLabel }}</span>
+          <span :class="difficultyColorClass">{{ costDisplay }}</span>
         </div>
       </div>
 

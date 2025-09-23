@@ -65,6 +65,22 @@ function formatLabel(d: Date) {
   return `${isAM ? '上午' : '下午'} ${hour12}:${m}`
 }
 
+// 计算任务精力消耗工具函数
+function computeEventCostPct(event: CalendarEvent): number {
+  const durationMin = Math.ceil((new Date(event.end).getTime() - new Date(event.start).getTime()) / 60000)
+  const rate = settingStore.getEnergyRate(event.difficulty ?? Difficulty.Normal)
+  const costPct = (durationMin / 10) * rate
+  return Math.round(costPct * 10) / 10 // 保留1位小数
+}
+
+async function adjustDayEnergyBy(deltaPct: number): Promise<void> {
+  const currentEnergy = dayRecord.value?.day_energy ?? 100
+  const nextEnergy = Math.round((currentEnergy + deltaPct) * 10) / 10 // 保留1位小数
+  const clampedEnergy = Math.max(0, Math.min(100, nextEnergy))
+  
+  await upsertDayByDate(selectedDate.value, clampedEnergy)
+}
+
 const now = computed(() => new Date())
 
 interface EventItem {
@@ -147,8 +163,20 @@ async function handleEnergySubmit(value: number) {
 }
 
 async function onToggleDone(id: string, value: boolean) {
+  const event = eventsRaw.value.find((item) => item.id === id)
+  if (!event) {
+    console.error('[schedule] 事件未找到', id)
+    return
+  }
+
   try {
+    // 先更新事件状态
     await updateEvent(id, { isDone: value, updatedAt: new Date().toISOString() })
+    
+    // 然后调整精力值
+    const costPct = computeEventCostPct(event)
+    const delta = value ? -costPct : costPct // 完成时扣除，取消时恢复
+    await adjustDayEnergyBy(delta)
   } catch (error) {
     console.error('[schedule] 状态更新失败', error)
     toast.error('状态更新失败', { description: getErrorMessage(error) })
@@ -316,6 +344,11 @@ function handleFabClick() {
 async function handleEditorSubmit(payload: TaskEditorSubmitPayload) {
   try {
     if (editorMode.value === 'edit' && payload.id) {
+      // 编辑模式：检查 isDone 状态是否发生变化
+      const existingEvent = eventsRaw.value.find(e => e.id === payload.id)
+      const oldIsDone = existingEvent?.isDone ?? false
+      const newIsDone = payload.isDone
+      
       await updateEvent(payload.id, {
         title: payload.title,
         description: payload.description,
@@ -328,8 +361,17 @@ async function handleEditorSubmit(payload: TaskEditorSubmitPayload) {
         updatedAt: payload.updatedAt,
         timezone: payload.timezone,
       })
+      
+      // 如果 isDone 状态发生变化，调整精力
+      if (oldIsDone !== newIsDone && existingEvent) {
+        const costPct = computeEventCostPct(existingEvent)
+        const delta = newIsDone ? -costPct : costPct
+        await adjustDayEnergyBy(delta)
+      }
+      
       toast.success('日程已更新', { description: '修改已保存。' })
     } else {
+      // 新建模式
       const id = payload.id ?? nanoid()
       const eventToAdd: CalendarEvent = {
         id,
@@ -345,7 +387,15 @@ async function handleEditorSubmit(payload: TaskEditorSubmitPayload) {
         updatedAt: payload.updatedAt,
         timezone: payload.timezone,
       }
+      
       await addEvent(eventToAdd)
+      
+      // 如果新建时标记为已完成，扣除精力
+      if (payload.isDone) {
+        const costPct = computeEventCostPct(eventToAdd)
+        await adjustDayEnergyBy(-costPct)
+      }
+      
       toast.success('已添加日程', { description: '新任务已保存。' })
     }
     editorOpen.value = false
@@ -445,6 +495,8 @@ onBeforeUnmount(() => {
                   :time-label="formatRange(it.event.start, it.event.end)"
                   :importance="it.event.importance"
                   :is-done="it.event.isDone"
+                  :difficulty="it.event.difficulty"
+                  :cost-pct="computeEventCostPct(it.event.raw)"
                   @update:is-done="onToggleDone(it.event.id, $event)"
                   :is-current="it.isCurrent"
                   :subtasks="it.event.subtasks"
